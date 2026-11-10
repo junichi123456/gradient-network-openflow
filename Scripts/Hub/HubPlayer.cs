@@ -10,13 +10,16 @@ namespace MysteryDungeon.Hub;
 // (CollisionShape2D), unlike the dungeon's tile-stepping Entity.MoveTo.
 public partial class HubPlayer : CharacterBody2D
 {
-    [Export] public float Speed { get; set; } = 200f;
+    [Export] public float Speed { get; set; } = 300f;
     [Export] public Color DebugColor { get; set; } = Colors.Yellow;
 
     // Cleared while PartySetupUI/DungeonSelectUI is open (see HubScene,
     // which is the single coordinator deciding when an overlay owns
     // input) so the player can't wander around behind the panel.
     public bool InputEnabled { get; set; } = true;
+
+    // 歩ける土地の幾何（マスク＋障害物）。HubScene が渡す。無ければ（テスト用）物理だけで動く。
+    public HubGeometry Geometry { get; set; }
 
     private const float VisualSize = 28f;
 
@@ -52,6 +55,12 @@ public partial class HubPlayer : CharacterBody2D
         // isn't faster than cardinal movement.
         var input = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");
         Velocity = input * Speed;
+        if (Geometry != null && delta > 0)
+        {
+            // 土地の外・障害物には入らない（軸ごとに滑る）。建物など StaticBody2D との衝突は MoveAndSlide が担う。
+            var to = Geometry.Slide(Position, Velocity * (float)delta, HubWorld.PlayerHalf);
+            Velocity = (to - Position) / (float)delta;
+        }
         MoveAndSlide();
     }
 }

@@ -39,7 +39,7 @@ Sonnet の報告を信用せず、必ず自分で確かめる。
 
 ```sh
 dotnet build MysteryDungeonRoguelike.csproj      # コンパイルエラーを先に出す
-godot --headless --path . Scenes/BattleTestScene.tscn  # 回帰スイート（現在260項目）
+godot --headless --path . Scenes/BattleTestScene.tscn  # 回帰スイート（現在267項目）
 git diff                                          # 仕様書と差分を突き合わせる
 ```
 
@@ -177,3 +177,5 @@ URL を保つ。
 
 十字型4画面（北=生活拠点、中央=広場、西=対戦入口、南=ダンジョンゲート）。仕様書 `docs/design/drafts/2026-10-31-hub-map.md`、
 データ `Data/story/hub_map.json`（施設の出現はチャート完了後）・`rewards.json`・`lab_notes.json`、通貨は「ポイント」（`HubUpgradeManager.Points`）。
+ハコニワのマップは町の概略図（`docs/design/scenario/town_sketch.png`）の形。歩ける範囲は `Data/story/hub_walkmask.png`（画像座標×4）、
+`Tools/extract_hub_mask.py` で再生成、確認用の重ね画像は `docs/design/scenario/town_overlay.png`、仕様書 `docs/design/drafts/2026-11-10-hub-map-town-sketch.md`。

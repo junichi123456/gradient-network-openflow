@@ -251,16 +251,68 @@ def main():
     for n in range(21, 31):
         check(any(i.startswith("c%d_" % n) and e.get("trigger") is None for i, e in allev.items()), "c%d の住民イベント（trigger 無し）が無い" % n)
 
-    # --- ハコニワの地図・施設（仕様書 2026-10-31-hub-map.md）
+    # --- ハコニワの地図・施設（仕様書 2026-11-10-hub-map-town-sketch.md: 町の概略図の形・画像座標×scale）
     hm = load(S / "hub_map.json")
-    areas = {a["id"]: a["rect"] for a in hm["areas"]}
-    check(set(areas) == {"north", "center", "west", "south"}, "hub_map: 画面が north/center/west/south でない")
-    check(areas.get("center") == [0, 0, 1280, 720] and areas.get("north") == [0, -720, 1280, 720]
-          and areas.get("west") == [-1280, 0, 1280, 720] and areas.get("south") == [0, 720, 1280, 720], "hub_map: 十字型4画面の座標が仕様と違う")
-    check({frozenset((p["a"], p["b"])) for p in hm["passages"]} == {frozenset(("center", x)) for x in ("north", "west", "south")}
-          and all(p["width"] >= 100 for p in hm["passages"]), "hub_map: 中央と北・西・南の通路が揃っていない")
-    inside = lambda a, p: areas[a][0] <= p[0] <= areas[a][0] + areas[a][2] and areas[a][1] <= p[1] <= areas[a][1] + areas[a][3]
-    check(all(f["area"] in areas and inside(f["area"], f["position"]) for f in hm["fixtures"] + hm["facilities"]), "hub_map: 配置が自分の画面の外にある")
+    check(hm.get("version") == 2 and hm.get("scale") == 4, "hub_map: version 2 / scale 4 でない")
+    areas = {a["id"]: a for a in hm["areas"]}
+    check(set(areas) == {"north", "center", "west", "south"} and all(len(a["polygon"]) >= 3 for a in areas.values()), "hub_map: 区画が north/center/west/south の多角形でない")
+    try:
+        import numpy as np
+        from PIL import Image, ImageFilter
+        mk = np.array(Image.open(ROOT / hm["mask"].replace("res://", "")))
+    except Exception as ex:  # numpy/PIL が無い環境では地図の幾何検査を飛ばす
+        mk = None
+        warns.append("hub_map: 幾何検査を飛ばした（%s）" % ex)
+    if mk is not None:
+        check(mk.shape == (610, 740) and set(np.unique(mk).tolist()) <= {0, 128, 255} and (mk == 255).sum() > 10000 and (mk > 0).sum() > 100000, "hub_walkmask.png: 740x610 の0/128/255マスクでない")
+        gd = np.array(Image.open(ROOT / hm["ground"].replace("res://", "")).convert("RGBA"))
+        check(gd.shape[:2] == mk.shape and ((gd[..., 3] > 127) == (mk > 0)).all(), "hub_ground.png: マスクと同じ形（土地=不透明）でない")
+        land = lambda x, y: 0 <= int(y) < 610 and 0 <= int(x) < 740 and mk[int(y), int(x)] != 0
+        corners = lambda r: [(r[0], r[1]), (r[0] + r[2], r[1]), (r[0], r[1] + r[3]), (r[0] + r[2], r[1] + r[3]), (r[0] + r[2] / 2, r[1] + r[3] / 2)]
+        rect = lambda cx, cy, sz: (cx - sz[0] / 2, cy - sz[1] / 2, sz[0], sz[1])
+        foots = [(f["id"], rect(*f["position"], f["size"])) for f in hm["fixtures"] if f.get("block")]
+        foots += [(f["id"], rect(*f["position"], f["size"])) for f in hm["facilities"] if f["id"] != "lab"]
+        foots += [(f["id"], rect(*f["position"], f["size"])) for f in hm["slots"]]
+        foots += [(o["id"], tuple(o["rect"])) for o in hm["obstacles"] if o["shape"] == "rect"]
+        circles = [o for o in hm["obstacles"] if o["shape"] == "circle"]
+        check(all(land(*q) for _, r in foots for q in corners(r)) and all(land(*c["center"]) and land(c["center"][0], c["center"][1] + c["radius"]) for c in circles), "hub_map: 土地の外にはみ出す建物・障害物がある")
+        ov = lambda a, b: a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+        bad = [(x[0], y[0]) for i, x in enumerate(foots) for y in foots[i + 1:] if ov(x[1], y[1])]
+        near = lambda c, r: ((max(r[0], min(c["center"][0], r[0] + r[2])) - c["center"][0]) ** 2 + (max(r[1], min(c["center"][1], r[1] + r[3])) - c["center"][1]) ** 2) ** .5 < c["radius"]
+        bad += [(c["id"], i) for c in circles for i, r in foots if near(c, r)]
+        bad += [(c["id"], d["id"]) for i, c in enumerate(circles) for d in circles[i + 1:] if ((c["center"][0] - d["center"][0]) ** 2 + (c["center"][1] - d["center"][1]) ** 2) ** .5 < c["radius"] + d["radius"]]
+        check(not bad, "hub_map: 重なる建物・障害物 %s" % bad)
+        fac0 = {f["id"]: f for f in hm["facilities"]}
+        check(fac0["lab"]["position"] == fac0["clinic"]["position"] and fac0["lab"]["front"] == fac0["clinic"]["front"], "hub_map: lab は clinic と同じ位置")
+        # 到達性: 画像解像度で、障害物・建物を塗り、主人公の半幅(3.5px)ぶん縮めた土地を、spawn から塗りつぶす
+        free = (mk > 0).astype(np.uint8) * 255
+        im = Image.fromarray(free); from PIL import ImageDraw; dr = ImageDraw.Draw(im)
+        for _, r in foots:
+            dr.rectangle((r[0], r[1], r[0] + r[2] - 1e-3, r[1] + r[3] - 1e-3), fill=0)
+        for c in circles:
+            dr.ellipse((c["center"][0] - c["radius"], c["center"][1] - c["radius"], c["center"][0] + c["radius"], c["center"][1] + c["radius"]), fill=0)
+        fr = np.array(im.filter(ImageFilter.MinFilter(7))) > 0
+        from collections import deque
+        sx, sy = int(hm["spawn"][0]), int(hm["spawn"][1])
+        check(fr[sy, sx], "hub_map: spawn が歩けない")
+        seen = np.zeros_like(fr); q = deque([(sy, sx)]); seen[sy, sx] = True
+        while q:
+            y, x = q.popleft()
+            for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+                if 0 <= ny < 610 and 0 <= nx < 740 and fr[ny, nx] and not seen[ny, nx]:
+                    seen[ny, nx] = True; q.append((ny, nx))
+        tg = [(f["id"], f.get("stand", f["position"])) for f in hm["fixtures"] if f["kind"] != "resident"] + [(f["id"], f["front"]) for f in hm["facilities"]]
+        for sl in hm["slots"]:
+            x, y = sl["position"]; w, h = sl["size"]; d = {"N": (0, -1), "E": (1, 0), "W": (-1, 0), "S": (0, 1)}[sl["facing"]]
+            tg.append((sl["id"], sl.get("front") or [x + d[0] * (w / 2 + 8), y + d[1] * (h / 2 + 8)]))
+        miss = [i for i, p in tg if not seen[int(p[1]), int(p[0])]]
+        check(not miss, "hub_map: spawn から歩いて届かない地点 %s" % miss)
+    check(all(len(s["id"]) == 7 and s["id"].startswith("slot_") and s["facing"] in "NESW" for s in hm["slots"]) and len({s["id"] for s in hm["slots"]}) == len(hm["slots"]) >= 10, "hub_map: スロットのID・向きが不正（slot_01…、10個以上）")
+    check(all(o["shape"] in ("rect", "circle") and (("rect" in o) if o["shape"] == "rect" else ("center" in o and o["radius"] > 0)) for o in hm["obstacles"]) and len(hm["obstacles"]) >= 12, "hub_map: obstacles の形が不正")
+    pt_in = lambda poly, p: sum(1 for i in range(len(poly)) if (poly[i][1] > p[1]) != (poly[i - 1][1] > p[1]) and p[0] < (poly[i - 1][0] - poly[i][0]) * (p[1] - poly[i][1]) / (poly[i - 1][1] - poly[i][1]) + poly[i][0]) % 2 == 1
+    area_of = lambda p: next((a["id"] for a in hm["areas"] if pt_in(a["polygon"], p)), "")
+    check(all(area_of(f["position"]) == f["area"] for f in hm["fixtures"] + hm["facilities"]), "hub_map: 配置が自分の区画の外にある")
+    check(area_of(hm["spawn"]) == "center", "hub_map: spawn が center でない")
     want = {"c03": "warehouse", "c04": "bushigaeru_shop", "c05": "bulferno_diner", "c06": "clinic", "c12": "lab"}
     fac = {f["id"]: f for f in hm["facilities"]}
     check({f["appears_after"]: f["id"] for f in hm["facilities"]} == want, "hub_map: 施設の現れる時期が指示と違う（c03 倉庫/c04 物産/c05 飯店/c06 診療所/c12 研究所）")

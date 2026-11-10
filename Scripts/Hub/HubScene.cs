@@ -31,6 +31,10 @@ public partial class HubScene : Node2D
     private bool _busy;
     private readonly System.Collections.Generic.Dictionary<string, Node2D> _plaza = new();
 
+    public HubGeometry Geometry { get; private set; }
+    // 主人公の今いる区画（north / center / west / south。土地の外なら ""）。
+    public string CurrentArea => Geometry == null || _hubPlayer == null ? "" : Geometry.AreaAt(_hubPlayer.Position);
+
     // 今、広場に立っている施設ID（テスト・確認用）。
     public System.Collections.Generic.IReadOnlyCollection<string> PlazaFacilityIds => _plaza.Keys;
 
@@ -49,17 +53,17 @@ public partial class HubScene : Node2D
         _listUi.Initialize(player);
         _listUi.Closed += () => { HubUpgradeManager.Instance?.Save(); _busy = false; RefreshPoints(); };
 
-        // 十字型4画面の世界を hub_map.json から組み立てる。
+        // 町の概略図の形の世界を hub_map.json（と歩行マスク）から組み立てる。
         _map = HubData.Map;
-        var geo = new HubGeometry(_map);
-        HubWorld.BuildStatic(this, _map, geo, player);
+        Geometry = new HubGeometry(_map);
+        HubWorld.BuildStatic(this, _map, Geometry, player);
         HubWorld.BuildFixtures(this, _map, EnterBattle, IsBlocked, AfterBedAccept);
-        var spawn = new Vector2(_map.Spawn[0], _map.Spawn[1]);
+        var spawn = _map.SpawnPos;
         var hub0 = HubUpgradeManager.Instance;
         if (hub0 != null && hub0.ReturnSpawn == "battle")
         {
             var f = _map.Fixtures.Find(x => x.Kind == "battle");
-            if (f?.ReturnPosition != null) spawn = new Vector2(f.ReturnPosition[0], f.ReturnPosition[1]);
+            if (f?.ReturnPosition != null) spawn = new Vector2(f.ReturnPosition[0], f.ReturnPosition[1]) * HubMapDef.Scale;
             hub0.ReturnSpawn = "";
         }
         player.Position = spawn;
@@ -184,8 +188,8 @@ public partial class HubScene : Node2D
     {
         foreach (var _ in hub.Story.RecruitedPals.OrderBy(x => x, System.StringComparer.Ordinal).Skip(_residentNpcs))
         {
-            // 勧誘で増えた仲間は、中央の広場（建物のない中ほど）に立つ。
-            AddChild(new HubPalNpc { RequiredLevel = 1, DebugColor = Colors.Gold, Position = new Vector2(480 + 36 * (_residentNpcs % 8), 330 + 40 * (_residentNpcs / 8)) });
+            // 勧誘で増えた仲間は、中央の広場（十字路の東寄りの空き地。hub_map.json の recruit_*）に立つ。
+            AddChild(new HubPalNpc { RequiredLevel = 1, DebugColor = Colors.Gold, Position = _map.RecruitPos(_residentNpcs) });
             _residentNpcs++;
         }
     }

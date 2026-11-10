@@ -20,7 +20,7 @@ HubListUIPath = NodePath("UILayer/HubListUI")
 PointsLabelPath = NodePath("UILayer/PointsLabel")
 
 [node name="HubPlayer" type="CharacterBody2D" parent="."]
-position = Vector2(640, 360)
+position = Vector2(1464, 1160)
 script = ExtResource("2")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="HubPlayer"]

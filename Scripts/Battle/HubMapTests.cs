@@ -11,7 +11,7 @@ using MysteryDungeon.Story;
 
 namespace MysteryDungeon.Battle;
 
-// ハコニワ再設計（4画面・広場の施設・ポイントと売買）のヘッドレス検証。BattleTestScene から呼ぶ。
+// ハコニワ再設計（町の概略図の形の土地・広場の施設・ポイントと売買）のヘッドレス検証。BattleTestScene から呼ぶ。
 public static class HubMapTests
 {
     private sealed class Host : IStoryHost
@@ -36,35 +36,126 @@ public static class HubMapTests
         var errs = new List<string>();
         var db = StoryBootstrap.LoadFromRes(errs);
 
-        // ---- (1) 4画面の境界・通路・壁・カメラ ----
+        // ---- (1) 町の概略図の形（歩行マスク・障害物・カメラ） ----
+        float K = HubMapDef.Scale;
+        var spawn = map.SpawnPos;
         Vector2 S(Vector2 p, Vector2 d) => geo.Slide(p, d, half);
-        var spawn = new Vector2(map.Spawn[0], map.Spawn[1]);
-        var toN = S(spawn, new Vector2(0, -900)); var toNwall = S(new Vector2(200, 360), new Vector2(0, -900));
-        var toW = S(spawn, new Vector2(-1500, 0)); var toWwall = S(new Vector2(300, 100), new Vector2(-900, 0));
-        var toS = S(spawn, new Vector2(0, 1300)); var toSwall = S(new Vector2(300, 360), new Vector2(0, 900));
-        var toE = S(spawn, new Vector2(3000, 0)); var toEN = S(new Vector2(1000, -300), new Vector2(3000, 0));
-        var nW = S(new Vector2(300, -300), new Vector2(-900, 0)); var wN = S(new Vector2(-640, 360), new Vector2(0, -900));
-        Check("4画面: 中央の上端・左端・下端の通路から北/西/南へ歩いて通れる", geo.AreaAt(toN) == "north" && geo.AreaAt(toW) == "west" && geo.AreaAt(toS) == "south",
-              $"北{toN} 西{toW} 南{toS}");
-        Check("4画面: 通路以外の境界・東端・四隅の空き領域は壁でふさがれ、通り抜けられない",
-              geo.AreaAt(toNwall) == "center" && geo.AreaAt(toWwall) == "center" && geo.AreaAt(toSwall) == "center"
-              && geo.AreaAt(toE) == "center" && toE.X > 1200 && toEN.X > 1200 && geo.AreaAt(toEN) == "north"
-              && nW.X > 0 && geo.AreaAt(wN) == "west" && wN.Y > 0,
-              $"{toNwall} {toWwall} {toSwall} 東{toE} 北東{toEN} 北左{nW} 西上{wN}");
-        var bounds = map.Areas.Select(a => a.Bounds).Aggregate((a, b) => a.Merge(b));
+        Vector2 W(float x, float y) => new Vector2(x, y) * K;
+        Check("初期位置（十字路）は歩ける道の上で、区画は center",
+              !geo.Blocked(spawn, half) && geo.MaskAt(spawn) == 255 && geo.AreaAt(spawn) == "center" && map.Version == 2 && K == 4 && map.Spawn[0] == 366 && map.Spawn[1] == 290,
+              $"spawn={spawn} mask={geo.MaskAt(spawn)} area={geo.AreaAt(spawn)}");
+        var imgBounds = new Rect2(0, 0, geo.MaskW * K, geo.MaskH * K);
+        Check("歩行マスクは 740x610 で、土地は不規則な形（外接矩形の6割未満）。外の余白・北東の切れ込み・南の脇は歩けない",
+              geo.MaskW == 740 && geo.MaskH == 610 && imgBounds.Encloses(geo.Bounds) && geo.Bounds.Size.X > 2000 && geo.Bounds.Size.Y > 1800
+              && geo.MaskAt(W(10, 10)) == 0 && geo.MaskAt(W(480, 180)) == 0 && geo.MaskAt(W(600, 450)) == 0 && geo.MaskAt(W(150, 150)) == 0
+              && geo.MaskAt(W(185, 440)) != 0 && geo.MaskAt(W(450, 500)) != 0 && geo.MaskAt(W(600, 250)) != 0 && geo.MaskAt(W(369, 75)) != 0,
+              $"bounds={geo.Bounds}");
+        // 壁（土地の外）で止まる: 各方向へ遠くまで歩こうとしても、土地の中に留まる。
+        var dirs = new[] { new Vector2(0, -4000), new Vector2(0, 4000), new Vector2(-4000, 0), new Vector2(4000, 0) };
+        int wallBad = 0; var ends = new List<Vector2>();
+        foreach (var d in dirs)
+        {
+            var e = S(spawn, d); ends.Add(e);
+            if (geo.Blocked(e, half) || !geo.Bounds.HasPoint(e) || e.DistanceTo(spawn + d) < 100) wallBad++;
+        }
+        var beyondS = S(W(460, 470), new Vector2(0, 2000));
+        Check("壁: 十字路から上下左右へ歩き続けても土地の外に出ず、外へは進めない（止まった先の1px先は不可）",
+              wallBad == 0 && geo.Blocked(beyondS + new Vector2(0, 4), half) && beyondS.Y < 2200 && ends[0].Y > 200,
+              $"北{ends[0]} 南{ends[1]} 西{ends[2]} 東{ends[3]} 南端{beyondS}");
+        // 障害物で止まる: 噴水・大木・ベンチ・畑・寝床の家。
+        Vector2 Walk(float x, float y, float dx, float dy) => S(W(x, y), new Vector2(dx, dy));
+        var fo = map.Obstacles.First(o => o.Id == "fountain"); var big = map.Obstacles.First(o => o.Id == "big_tree");
+        var tFountain = Walk(130, 396, 1500, 0); 
+        var tBench = Walk(165, 330, 0, 800); var tField = Walk(320, 120, 0, 800); var tBed = Walk(369, 130, 0, -800);
+        var tTreeW = Walk(75, 352, 800, 0);
+        bool stopFountain = tFountain.X + half.X <= (fo.Center[0] - fo.Radius) * K + 1 && !geo.Blocked(tFountain, half) && tFountain.X > 130 * K + 50;
+        bool stopBench = tBench.Y + half.Y <= 350 * K + 1 && tBench.Y > 330 * K + 20;
+        bool stopField = tField.Y + half.Y <= 145 * K + 1 && tField.Y > 120 * K + 20;
+        bool stopBed = tBed.Y - half.Y >= (92 + 20) * K - 1 && tBed.Y < 130 * K - 20;
+        bool stopTree = !geo.Blocked(tTreeW, half) && tTreeW.X + half.X <= (big.Center[0] - big.Radius) * K + 1 && tTreeW.X > 75 * K + 20;
+        Check("障害物: 噴水・ベンチ・畑・寝床の家・大木に当たると止まる（めり込まない。進めた分は動いている）",
+              stopFountain && stopBench && stopField && stopBed && stopTree,
+              $"噴水{tFountain} ベンチ{tBench} 畑{tField} 寝床{tBed} 大木{tTreeW}");
+        // 滑る: ベンチの上から斜めに押すと、当たった軸（下）だけ止まって、もう一方（右）は進む。
+        var slideFrom = W(135, 405); var slid = S(slideFrom, new Vector2(40, 120));
+        Check("障害物は斜めに押すと軸ごとに滑る（片方の軸だけ止まる）", !geo.Blocked(slid, half) && Math.Abs((slid - slideFrom).X - 40) < 0.01f && (slid - slideFrom).Y > 20 && (slid - slideFrom).Y < 119 && slid.Y + half.Y <= 421 * K + 1,
+              $"{slideFrom}->{slid}");
+        // カメラ・地面・障害物の見た目・Geometry を HubPlayer へ
         var rootN = new Node2D(); var pl = new HubPlayer(); rootN.AddChild(pl);
         HubWorld.BuildStatic(rootN, map, geo, pl);
-        var cam = pl.GetNode<Camera2D>("Camera2D"); var wallBody = rootN.GetNode<StaticBody2D>("Walls");
-        Check("カメラの可動域は4画面の外接矩形、壁のコリジョンは幾何と同数",
-              bounds == new Rect2(-1280, -720, 2560, 2160) && geo.Bounds == bounds && cam.LimitLeft == -1280 && cam.LimitTop == -720 && cam.LimitRight == 1280 && cam.LimitBottom == 1440
-              && wallBody.GetChildCount() == geo.Walls.Count && geo.Walls.Count >= 10 && geo.AreaAt(spawn) == "center",
-              $"limit {cam.LimitLeft},{cam.LimitTop},{cam.LimitRight},{cam.LimitBottom} 壁{wallBody.GetChildCount()}/{geo.Walls.Count}");
+        var cam = pl.GetNode<Camera2D>("Camera2D"); var gnd = rootN.GetNode<Sprite2D>("Ground"); var decor = rootN.GetNode<Node2D>("Decor");
+        Check("カメラの可動域は土地の外接矩形、地面は1枚の画像を最近傍で4倍、障害物は全件に見た目があり、主人公に幾何が渡る。主人公の速度は300",
+              cam.LimitLeft == (int)geo.Bounds.Position.X && cam.LimitTop == (int)geo.Bounds.Position.Y && cam.LimitRight == (int)geo.Bounds.End.X && cam.LimitBottom == (int)geo.Bounds.End.Y
+              && gnd.Scale == new Vector2(4, 4) && gnd.Texture != null && gnd.Texture.GetWidth() == 740 && gnd.Texture.GetHeight() == 610 && gnd.TextureFilter == CanvasItem.TextureFilterEnum.Nearest
+              && decor.GetChildCount() == map.Obstacles.Count && map.Obstacles.Count >= 12 && pl.Geometry == geo && pl.Speed == 300f
+              && rootN.GetChildren().All(c => !c.Name.ToString().StartsWith("slot")),
+              $"limit {cam.LimitLeft},{cam.LimitTop},{cam.LimitRight},{cam.LimitBottom} decor={decor.GetChildCount()}/{map.Obstacles.Count}");
         rootN.Free();
-        bool fixOk = map.Fixtures.All(f => map.Area(f.Area) != null && map.Area(f.Area).Bounds.HasPoint(f.Pos) && !geo.Blocked(f.Pos, new Vector2(40, 40)));
-        var rects = map.Facilities.Where(f => f.Replaces == "").Concat(map.Facilities.Where(f => f.Replaces != "")).Select(f => new Rect2(f.Pos - new Vector2(70, 35), new Vector2(140, 70))).ToList();
-        bool plazaOk = map.Facilities.All(f => f.Area == "center" && map.Area("center").Bounds.Grow(-100).HasPoint(f.Pos))
-            && !map.Facilities.Any(f => new Rect2(f.Pos - new Vector2(70, 35), new Vector2(140, 70)).Intersects(new Rect2(spawn - new Vector2(150, 150), new Vector2(300, 300))));
-        Check("設備・施設は自分の画面の中で壁に重ならず、広場の中央は空いている", fixOk && plazaOk, $"fix={fixOk} plaza={plazaOk}");
+        // 地面の画像と歩行マスクの整合（地面が透明の所は歩けない、土地は歩ける）
+        var gimg = HubData.LoadImage(map.Ground); gimg.Convert(Image.Format.Rgba8);
+        int gMis = 0;
+        for (int gy = 0; gy < geo.MaskH; gy += 3) for (int gx = 0; gx < geo.MaskW; gx += 3)
+            if ((gimg.GetPixel(gx, gy).A > 0.5f) != (geo.MaskAt(new Vector2(gx + 0.5f, gy + 0.5f) * K) != 0)) gMis++;
+        Check("hub_ground.png は歩行マスクと同じ形（土地=不透明、外=透明）", gMis == 0 && gimg.GetWidth() == geo.MaskW, $"不一致{gMis}");
+
+        // ---- (1b) 配置: 土地の内側・重ならない・歩いて到達できる ----
+        var geoF = new HubGeometry(map, includeFacilities: true);
+        var flood = geoF.Flood(spawn, half);
+        var targets = new List<(string, Vector2)>();
+        foreach (var f in map.Fixtures.Where(f => f.Kind != "resident")) targets.Add((f.Id, f.Stand));
+        foreach (var f in map.Facilities) targets.Add((f.Id, f.Front));
+        foreach (var sl in map.Slots) targets.Add((sl.Id, sl.Front * K));
+        targets.Add(("battle_return", new Vector2(map.Fixtures.First(f => f.Kind == "battle").ReturnPosition[0], map.Fixtures.First(f => f.Kind == "battle").ReturnPosition[1]) * K));
+        var unreach = targets.Where(t => !geoF.Reaches(flood, spawn, t.Item2, half)).Select(t => t.Item1).ToList();
+        Check("初期位置から、寝床・作業台・パルボックス・各施設の前・全スロットの前・噴水（対戦入口）・ダンジョンゲートのすべてに歩いて到達できる（マスク上の経路探索）",
+              unreach.Count == 0 && flood.Count > 5000 && targets.Count >= 5 + 5 + map.Slots.Count && map.Facilities.Select(f => f.Id).Distinct().Count() == 5,
+              unreach.Count == 0 ? $"{targets.Count}地点 格子{flood.Count}点" : "届かない: " + string.Join(",", unreach));
+
+        bool InLand(Vector2 img) => geo.MaskAt(img * K) != 0;
+        bool RectInLand(Rect2 r) => new[] { r.Position, new Vector2(r.End.X, r.Position.Y), new Vector2(r.Position.X, r.End.Y), r.End, r.GetCenter() }.All(InLand);
+        var foots = new List<(string Id, Rect2 R)>();
+        foreach (var f in map.Fixtures.Where(f => f.Block && f.Size != null)) foots.Add((f.Id, f.Footprint));
+        foreach (var f in map.Facilities.Where(f => f.Id != "lab")) foots.Add((f.Id, f.Footprint));
+        foreach (var sl in map.Slots) foots.Add((sl.Id, sl.Footprint));
+        foreach (var o in map.Obstacles.Where(o => !o.IsCircle)) foots.Add((o.Id, o.Box));
+        var circles = map.Obstacles.Where(o => o.IsCircle).ToList();
+        var outside = foots.Where(f => !RectInLand(f.R)).Select(f => f.Id).Concat(circles.Where(c => !InLand(c.CenterPos) || !InLand(c.CenterPos + new Vector2(0, c.Radius))).Select(c => c.Id)).ToList();
+        var overlap = new List<string>();
+        for (int i = 0; i < foots.Count; i++)
+            for (int j = i + 1; j < foots.Count; j++)
+                if (foots[i].R.Intersects(foots[j].R)) overlap.Add($"{foots[i].Id}x{foots[j].Id}");
+        foreach (var c in circles)
+        {
+            foreach (var f in foots)
+            {
+                var near = new Vector2(Math.Clamp(c.Center[0], f.R.Position.X, f.R.End.X), Math.Clamp(c.Center[1], f.R.Position.Y, f.R.End.Y));
+                if (near.DistanceTo(c.CenterPos) < c.Radius) overlap.Add($"{c.Id}x{f.Id}");
+            }
+            foreach (var c2 in circles.Where(c2 => string.CompareOrdinal(c2.Id, c.Id) > 0))
+                if (c.CenterPos.DistanceTo(c2.CenterPos) < c.Radius + c2.Radius) overlap.Add($"{c.Id}x{c2.Id}");
+        }
+        var points = new List<(string, Vector2)>();
+        foreach (var f in map.Fixtures) points.Add((f.Id + ".stand", f.ImgStand)); 
+        foreach (var f in map.Fixtures.Where(f => f.Kind == "resident")) points.Add((f.Id, f.ImgPos));
+        foreach (var f in map.Facilities) { points.Add((f.Id + ".front", f.ImgFront)); foreach (var n in f.Npc) points.Add((f.Id + ".npc", f.ImgFront + new Vector2(n.Offset[0], n.Offset[1]) / K)); }
+        foreach (var sl in map.Slots) points.Add((sl.Id + ".front", sl.Front));
+        for (int i = 0; i < 16; i++) points.Add(("recruit" + i, map.RecruitPos(i) / K));
+        var badPts = points.Where(p => !InLand(p.Item2) || geoF.InObstacle(p.Item2 * K, new Vector2(0.5f, 0.5f)) || foots.Any(f => f.R.HasPoint(p.Item2))).Select(p => p.Item1).ToList();
+        Check("全施設・設備・スロット・障害物は土地の内側にあり、互いに重ならない（lab は clinic と同位置で置換）。立ち位置・NPC・勧誘仲間の席は建物や障害物の中にない",
+              outside.Count == 0 && overlap.Count == 0 && badPts.Count == 0 && map.Slots.Count >= 10
+              && map.Slots.Select(s2 => s2.Id).Distinct().Count() == map.Slots.Count && map.Slots.All(s2 => s2.Id.StartsWith("slot_") && "NESW".Contains(s2.Facing))
+              && map.Facility("lab").Pos == map.Facility("clinic").Pos,
+              $"外{string.Join(",", outside)} 重なり{string.Join(",", overlap)} 点{string.Join(",", badPts)}");
+
+        // ---- (1c) 区画 ----
+        var gate = map.Fixtures.First(f => f.Kind == "gate"); var bed = map.Fixtures.First(f => f.Id == "pal_bed"); var bat = map.Fixtures.First(f => f.Kind == "battle");
+        Check("区画判定: 寝床前=north・十字路=center・噴水前=west・ダンジョンゲート=south。設備・施設の area と一致",
+              geo.AreaAt(bed.Stand) == "north" && geo.AreaAt(spawn) == "center" && geo.AreaAt(bat.Stand) == "west" && geo.AreaAt(gate.Stand) == "south"
+              && geo.AreaAt(W(-50, -50)) == "" && map.Areas.Select(a => a.Id).OrderBy(x => x).SequenceEqual(new[] { "center", "north", "south", "west" })
+              && map.Fixtures.All(f => geo.AreaAt(f.Pos) == f.Area) && map.Facilities.All(f => geo.AreaAt(f.Pos) == f.Area),
+              $"{geo.AreaAt(bed.Stand)}/{geo.AreaAt(spawn)}/{geo.AreaAt(bat.Stand)}/{geo.AreaAt(gate.Stand)}");
+        var west = geo.AreaAt(W(60, 400)); var south = geo.AreaAt(W(450, 450)); var north = geo.AreaAt(W(300, 100)); var east = geo.AreaAt(W(650, 250));
+        Check("区画判定: 西の公園=west・南の道=south・北の拠点=north・東の商店通り=center", west == "west" && south == "south" && north == "north" && east == "center", $"{west}/{south}/{north}/{east}");
 
         // ---- (2) 施設の出現 ----
         var steps = new (string[] Done, string Want)[]
@@ -175,7 +266,8 @@ public static class HubMapTests
         string tscn = Godot.FileAccess.GetFileAsString("res://Scenes/HubScene.tscn"), cs = Godot.FileAccess.GetFileAsString("res://Scripts/Hub/HubScene.cs");
         Check("西の入口は常時開放で BattleFlowScene へ遷移・戻りは西の入口前。南端にダンジョンゲート。旧 DungeonPortal は削除済み",
               bf is { Area: "west", Scene: "res://Scenes/BattleFlowScene.tscn" } && Godot.FileAccess.FileExists(bf.Scene) && bf.ReturnPosition != null
-              && map.Area("west").Bounds.HasPoint(new Vector2(bf.ReturnPosition[0], bf.ReturnPosition[1])) && gf is { Area: "south" } && gf.Pos.Y > 1200
+              && geo.AreaAt(new Vector2(bf.ReturnPosition[0], bf.ReturnPosition[1]) * HubMapDef.Scale) == "west" && !geo.Blocked(new Vector2(bf.ReturnPosition[0], bf.ReturnPosition[1]) * HubMapDef.Scale, half)
+              && gf is { Area: "south" } && gf.Pos.Y > 1200
               && !tscn.Contains("DungeonPortal") && !cs.Contains("DungeonPortal"),
               $"battle={bf?.Scene} gate={gf?.Pos}");
 
