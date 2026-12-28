@@ -35,7 +35,7 @@ public final class MadKingDefinition {
     public static final double STANDOFF_BLOCKS = 3.0;
 
     /** 移動速度（ブロック / 20tick）。<b>歩いて追う力は弱い。</b>追い詰めるのは地形の役目である。 */
-    public static final double MOVE_SPEED = 4.0;
+    public static final double MOVE_SPEED = 1.6;
 
     /** 高さ（ブロック）。王冠の先まで。 */
     public static final double HEIGHT = 3.3;
@@ -100,6 +100,13 @@ public final class MadKingDefinition {
     public static final int ARROW_MODEL = 4105;
     public static final int STONE_MODEL = 4106;
     public static final double PROP_MODEL_SCALE = 4.0;
+    /** 駆ける騎兵の4コマ。1コマ目は {@link #RIDER_MODEL} である。 */
+    public static final List<Integer> RIDER_FRAMES = List.of(RIDER_MODEL, 4107, 4108, 4109);
+    /** 兵の足元の魔法陣。直径1ブロックの板として描いてある。 */
+    public static final int CIRCLE_MODEL = 4110;
+    /** 消えていく槍兵と弓兵。後ろのものほど多く欠けている。 */
+    public static final List<Integer> SPEARMAN_FADES = List.of(4111, 4112, 4113, 4114);
+    public static final List<Integer> ARCHER_FADES = List.of(4115, 4116, 4117, 4118);
 
     // ------------------------------------------------------------ 見た目の方式
 
@@ -410,7 +417,8 @@ public final class MadKingDefinition {
     // ------------------------------------------------------------ 待機と歩行
 
     private static final int IDLE_LOOP_TICKS = 40;
-    private static final int WALK_STRIDE_TICKS = 10;
+    /** 右足と左足で1歩ずつ進む時間。足が床を滑って見えないよう、移動速度に合わせてある。 */
+    private static final int WALK_STRIDE_TICKS = 24;
 
     static Animation idle() {
         Animation stance = duel().bake("待機", IDLE_LOOP_TICKS, true,
@@ -421,15 +429,17 @@ public final class MadKingDefinition {
 
     /** 歩行。前へのめらず、王笏を立てたまま悠然と歩く。 */
     static Animation walk() {
-        return duel().bake("歩行", WALK_STRIDE_TICKS * 2, true, tick -> {
+        return duel().bake("歩行", WALK_STRIDE_TICKS, true, tick -> {
             double phase = 2 * Math.PI * tick / WALK_STRIDE_TICKS;
             double s = Math.sin(phase);
             return STYLE.base.with(DuelPose.Field.HY, 1.0 + 0.03 * Math.abs(s))
-                    .with(DuelPose.Field.LEAN, 7).with(DuelPose.Field.TW, 10 + 5 * s)
+                    .with(DuelPose.Field.LEAN, 5).with(DuelPose.Field.TW, 10 + 5 * s)
                     .with(DuelPose.Field.GX, 0.36 + 0.05 * s)
                     .with(DuelPose.Field.WA, 78 + 3 * s)
-                    .with(DuelPose.Field.LX, 0.16 + 0.24 * s);
-        }, tick -> DuelRig.Footing.run(0.80, 2 * Math.PI * tick / WALK_STRIDE_TICKS));
+                    .with(DuelPose.Field.LX, 0.16 + 0.14 * s)
+                    .with(DuelPose.Field.RX, 0.20 * s).with(DuelPose.Field.RY, 0)
+                    .with(DuelPose.Field.KX, -0.20 * s).with(DuelPose.Field.KY, 0);
+        }, tick -> DuelRig.Footing.run(0.30, 2 * Math.PI * tick / WALK_STRIDE_TICKS));
     }
 
     /** 光輪だけは体と別に、ゆっくり傾いで漂う。 */

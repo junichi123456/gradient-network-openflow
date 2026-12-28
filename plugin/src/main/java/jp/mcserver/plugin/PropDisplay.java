@@ -24,7 +24,8 @@ final class PropDisplay {
     private static final Vector3f TIP = new Vector3f(0, -1, 0);
 
     private final ItemDisplay entity;
-    private final float scale;
+    private float scale;
+    private Quaternionf facing = new Quaternionf();
     private final boolean authored = MadKingDefinition.authoredModels();
 
     PropDisplay(Location at, int modelId) {
@@ -52,7 +53,8 @@ final class PropDisplay {
             case MadKingDefinition.RIDER_MODEL -> new Vanilla(Material.SADDLE, 2.4f);
             case MadKingDefinition.ARROW_MODEL -> new Vanilla(Material.ARROW, 1.2f);
             case MadKingDefinition.STONE_MODEL -> new Vanilla(Material.COBBLESTONE, 2.0f);
-            default -> new Vanilla(Material.WITHER_SKELETON_SKULL, 1.6f);
+            default -> new Vanilla(MadKingDefinition.RIDER_FRAMES.contains(modelId)
+                    ? Material.SADDLE : Material.WITHER_SKELETON_SKULL, 1.6f);
         };
     }
 
@@ -65,6 +67,7 @@ final class PropDisplay {
     }
 
     private void turn(Quaternionf facing) {
+        this.facing = facing;
         Quaternionf rotation = authored
                 ? BossRig.compensate(new Matrix4f().rotate(facing))
                         .getNormalizedRotation(new Quaternionf())
@@ -86,8 +89,40 @@ final class PropDisplay {
         return this;
     }
 
+    /** 別のモデルへ差し替える。バニラの品のときは何もしない。 */
+    void show(int modelId) {
+        if (authored) {
+            entity.setItemStack(model(modelId));
+        }
+    }
+
+    /** 大きさと向きを、{@code ticks} かけて描画側に変えさせる。 */
+    void morph(double size, double yawDegrees, int ticks) {
+        entity.setInterpolationDelay(0);
+        entity.setInterpolationDuration(ticks);
+        scale = (float) size;
+        turn(new Quaternionf().rotateY((float) Math.toRadians(-yawDegrees)));
+    }
+
+    /** 向きを保ったまま、{@code ticks} かけて縮める。 */
+    void shrink(int ticks) {
+        entity.setInterpolationDelay(0);
+        entity.setInterpolationDuration(ticks);
+        scale = 0.01f;
+        turn(facing);
+    }
+
+    boolean authored() {
+        return authored;
+    }
+
+    Location location() {
+        return entity.getLocation();
+    }
+
     /** 毎tick動かす。 */
     void move(Location at) {
+        entity.setTeleportDuration(1);
         entity.teleport(BossRig.upright(at));
     }
 

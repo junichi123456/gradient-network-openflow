@@ -86,6 +86,18 @@
       { "threshold": 4104, "model": { "type": "minecraft:model", "model": "mad_king/rider" } },
       { "threshold": 4105, "model": { "type": "minecraft:model", "model": "mad_king/arrow" } },
       { "threshold": 4106, "model": { "type": "minecraft:model", "model": "mad_king/stone" } },
+      { "threshold": 4107, "model": { "type": "minecraft:model", "model": "mad_king/rider_2" } },
+      { "threshold": 4108, "model": { "type": "minecraft:model", "model": "mad_king/rider_3" } },
+      { "threshold": 4109, "model": { "type": "minecraft:model", "model": "mad_king/rider_4" } },
+      { "threshold": 4110, "model": { "type": "minecraft:model", "model": "mad_king/circle" } },
+      { "threshold": 4111, "model": { "type": "minecraft:model", "model": "mad_king/spearman_fade1" } },
+      { "threshold": 4112, "model": { "type": "minecraft:model", "model": "mad_king/spearman_fade2" } },
+      { "threshold": 4113, "model": { "type": "minecraft:model", "model": "mad_king/spearman_fade3" } },
+      { "threshold": 4114, "model": { "type": "minecraft:model", "model": "mad_king/spearman_fade4" } },
+      { "threshold": 4115, "model": { "type": "minecraft:model", "model": "mad_king/archer_fade1" } },
+      { "threshold": 4116, "model": { "type": "minecraft:model", "model": "mad_king/archer_fade2" } },
+      { "threshold": 4117, "model": { "type": "minecraft:model", "model": "mad_king/archer_fade3" } },
+      { "threshold": 4118, "model": { "type": "minecraft:model", "model": "mad_king/archer_fade4" } },
       { "threshold": 9000, "model": { "type": "minecraft:model", "model": "knight/calibration" } }
     ]
   }

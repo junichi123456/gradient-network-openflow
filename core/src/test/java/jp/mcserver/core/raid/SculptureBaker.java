@@ -267,12 +267,24 @@ final class SculptureBaker {
 
     // ------------------------------------------------------------------ 書き出し
 
+    /** 画素ごとの、欠け始める早さ（0〜1。小さいほど早い）。欠けた絵を作るときだけ使う。 */
+    private float[][] life;
+
     /** 絵を1枚にまとめ、モデルと一緒に書き出す。 */
     void write(Path textures) throws IOException {
+        write(textures, 0);
+    }
+
+    /**
+     * 少しずつ欠けていく絵も {@code fades} 枚書き出す。面の割り付けは同じなので、
+     * モデルは元のものを親にして絵だけを差し替えればよい。
+     */
+    void write(Path textures, int fades) throws IOException {
         List<Panel> all = new ArrayList<>();
         parts.forEach(part -> all.addAll(part.panels()));
         int[] size = pack(all);
         BufferedImage image = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_ARGB);
+        life = fades > 0 ? new float[size[1]][size[0]] : null;
         for (Part part : parts) {
             IntStream.range(0, part.panels().size()).parallel()
                     .forEach(i -> paint(image, part, part.panels().get(i), i));
@@ -280,6 +292,10 @@ final class SculptureBaker {
         Path file = textures.resolve(texture + ".png");
         Files.createDirectories(file.getParent());
         ImageIO.write(image, "png", file.toFile());
+        for (int stage = 1; stage <= fades; stage++) {
+            ImageIO.write(faded(image, (stage - 0.35) / fades * 0.94), "png",
+                    textures.resolve(texture + "_fade" + stage + ".png").toFile());
+        }
         int used = 0;
         for (Panel panel : all) {
             used += panel.width * panel.height;
@@ -292,6 +308,29 @@ final class SculptureBaker {
             System.out.printf("  %-28s 塊 %3d / 面 %4d%n", part.file().getFileName(),
                     part.solids().size(), part.panels().size());
         }
+    }
+
+    /** {@code gone} まで欠けた絵。欠ける直前のところは光らせる。 */
+    private BufferedImage faded(BufferedImage image, double gone) {
+        BufferedImage out = new BufferedImage(image.getWidth(), image.getHeight(),
+                BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                int color = image.getRGB(x, y);
+                if (color >>> 24 != 0 && life[y][x] > gone) {
+                    out.setRGB(x, y, life[y][x] < gone + 0.10 ? 0xFFA48CFF : color);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 足元から先に、1単位ほどの粒で欠けていく。 */
+    private static float lifeAt(double[] at) {
+        long seed = (long) Math.floor(at[2] / 1.1);
+        double grain = noise(seed, Math.floor(at[0] / 1.1), Math.floor(at[1] / 1.1));
+        double height = Math.max(0, Math.min(1, at[1] / 34));
+        return (float) (0.62 * grain + 0.38 * height);
     }
 
     /** 絵の大きさの候補（横・縦）。小さい順に試す。 */
@@ -608,6 +647,9 @@ final class SculptureBaker {
                 int rgb = channel(color[0]) << 16 | channel(color[1]) << 8 | channel(color[2]);
                 synchronized (image) {
                     image.setRGB(panel.x + px, panel.y + py, alpha << 24 | rgb);
+                    if (life != null) {
+                        life[panel.y + py][panel.x + px] = lifeAt(panel.space(q));
+                    }
                 }
             }
         }

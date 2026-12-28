@@ -1,0 +1,5 @@
+{
+  "__comment": "飾り / ID 4113 / 自動生成（core の ModelPack）",
+  "parent": "mad_king/spearman",
+  "textures": { "skin": "item/mad_king/soldiers_fade3" }
+}

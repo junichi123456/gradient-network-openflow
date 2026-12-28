@@ -157,6 +157,24 @@ public final class MadKingTests {
         check.accept("王の軍勢は予告が1.5秒以上ある", PhantomArmy.Spears.WARNING_TICKS >= 30
                 && PhantomArmy.Volley.WARNING_TICKS >= 30 && PhantomArmy.Cavalry.WARNING_TICKS >= 30
                 && PhantomArmy.Stones.WARNING_TICKS >= 30);
+        check.accept("王の歩みは遅く、歩いて逃げる相手にも追いつかない",
+                MadKingDefinition.MOVE_SPEED <= 4.3 / 2);
+        check.accept("魔法陣は2秒で消え、騎兵が走り出すまでに閉じる", PhantomArmy.CIRCLE_TICKS == 40
+                && PhantomArmy.CIRCLE_TICKS <= PhantomArmy.Cavalry.WARNING_TICKS);
+        check.accept("魔法陣は第二形態から出る", !PhantomArmy.circled(MadKingDefinition.AUDIENCE)
+                && PhantomArmy.circled(MadKingDefinition.SIEGE)
+                && PhantomArmy.circled(MadKingDefinition.COLLAPSE));
+        check.accept("槍兵と弓兵は2秒かけて、順に崩れて消える", PhantomArmy.FADE_TICKS == 40
+                && PhantomArmy.fadeStage(0, 4) == 0 && PhantomArmy.fadeStage(10, 4) == 1
+                && PhantomArmy.fadeStage(39, 4) == 3 && PhantomArmy.fadeStage(40, 4) == 3);
+        List<Integer> props = new ArrayList<>(List.of(MadKingDefinition.THRONE_MODEL,
+                MadKingDefinition.SPEARMAN_MODEL, MadKingDefinition.ARCHER_MODEL,
+                MadKingDefinition.ARROW_MODEL, MadKingDefinition.STONE_MODEL,
+                MadKingDefinition.CIRCLE_MODEL));
+        props.addAll(MadKingDefinition.RIDER_FRAMES);
+        props.addAll(MadKingDefinition.SPEARMAN_FADES);
+        props.addAll(MadKingDefinition.ARCHER_FADES);
+        check.accept("飾りのモデル番号は重ならない", Set.copyOf(props).size() == props.size());
         check.accept("騎馬の列のあいだには、人の立てる隙間がある",
                 PhantomArmy.Cavalry.SPACING - 2 * PhantomArmy.Cavalry.HALF_WIDTH >= 1.6);
     }

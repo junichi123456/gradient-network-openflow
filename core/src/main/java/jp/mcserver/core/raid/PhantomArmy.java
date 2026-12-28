@@ -74,6 +74,22 @@ public final class PhantomArmy {
         return options.get(random.nextInt(options.size()));
     }
 
+    /** 役目を終えた槍兵と弓兵が、崩れて消えるまでの時間（tick）。当たり判定は無い。 */
+    public static final int FADE_TICKS = 40;
+
+    /** 足元の魔法陣が出ている時間（tick）。 */
+    public static final int CIRCLE_TICKS = 40;
+
+    /** 兵が足元の魔法陣から現れるか。第二形態から。 */
+    public static boolean circled(String phase) {
+        return !MadKingDefinition.AUDIENCE.equals(phase);
+    }
+
+    /** 消え始めてから {@code tick} 後の見た目。{@code stages} 段のうち何段目か（0 始まり）。 */
+    public static int fadeStage(int tick, int stages) {
+        return Math.max(0, Math.min(stages - 1, tick * stages / FADE_TICKS));
+    }
+
     /** 槍衾の列・斉射の帯の数。 */
     public static int groups(int participants) {
         return participants >= 9 ? 3 : participants >= 5 ? 2 : 1;
@@ -154,6 +170,8 @@ public final class PhantomArmy {
         public static final double SPACING = 4;
         /** 1tickに進む距離（毎秒20ブロック）。 */
         public static final double BLOCKS_PER_TICK = 1.0;
+        /** 脚の動き1コマの時間（tick）。4コマで1駆けする。 */
+        public static final int FRAME_TICKS = 2;
         /** 馬の幅の半分と、体の長さの半分。 */
         public static final double HALF_WIDTH = 0.8;
         public static final double HALF_LENGTH = 1.3;

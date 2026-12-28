@@ -376,7 +376,7 @@ final class MadKingBoss extends RaidBossBase {
     @Override
     public void despawn() {
         if (army != null) {
-            army.clear();
+            army.discard();
             ground.clear();
         }
         if (throne != null) {

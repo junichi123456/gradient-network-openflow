@@ -157,14 +157,47 @@ public final class ModelPack {
 
     /** 狂王の飾り（玉座・幻の兵・矢・石）。これも骨格に属さない。 */
     private static void props(Path root, Map<Integer, String> dispatch) throws IOException {
-        SculptureBaker baker = new SculptureBaker("item/mad_king/props");
+        SculptureBaker props = new SculptureBaker("item/mad_king/props");
+        SculptureBaker soldiers = new SculptureBaker("item/mad_king/soldiers");
+        Path models = root.resolve("assets/minecraft/models/mad_king");
+        int stages = 0;
         for (MadKingProps.Prop prop : MadKingProps.Prop.values()) {
-            baker.add(root.resolve("assets/minecraft/models/mad_king/" + prop.file + ".json"),
+            List<Integer> fades = MadKingProps.fades(prop);
+            stages = Math.max(stages, fades.size());
+            (fades.isEmpty() ? props : soldiers).add(root.resolve("assets/minecraft/models/mad_king/" + prop.file + ".json"),
                     "飾り / ID " + prop.id, MadKingProps.of(prop),
                     MadKingDefinition.PROP_MODEL_SCALE, Vec3.ZERO, prop.density);
             dispatch.put(prop.id, "mad_king/" + prop.file);
+            for (int i = 0; i < fades.size(); i++) {
+                String file = "mad_king/" + prop.file + "_fade" + (i + 1);
+                dispatch.put(fades.get(i), file);
+                Files.createDirectories(models);
+                Files.writeString(root.resolve("assets/minecraft/models/" + file + ".json"),
+                        "{\n  \"__comment\": \"飾り / ID " + fades.get(i)
+                                + " / 自動生成（core の ModelPack）\",\n  \"parent\": \"mad_king/"
+                                + prop.file + "\",\n  \"textures\": { \"skin\": \"item/mad_king/soldiers_fade"
+                                + (i + 1) + "\" }\n}\n", StandardCharsets.UTF_8);
+            }
         }
-        baker.write(root.resolve("assets/minecraft/textures"));
+        Path textures = root.resolve("assets/minecraft/textures");
+        props.write(textures);
+        soldiers.write(textures, stages);
+        circle(models, textures);
+        dispatch.put(MadKingDefinition.CIRCLE_MODEL, "mad_king/circle");
+    }
+
+    /** 兵の足元の魔法陣。床に寝かせた板1枚で、上からも下からも見える。 */
+    private static void circle(Path models, Path textures) throws IOException {
+        javax.imageio.ImageIO.write(MadKingProps.circle(), "png",
+                textures.resolve("item/mad_king/circle.png").toFile());
+        String face = "{ \"uv\": [0, 0, 16, 16], \"texture\": \"#skin\" }";
+        Files.writeString(models.resolve("circle.json"),
+                "{\n  \"__comment\": \"飾り / ID " + MadKingDefinition.CIRCLE_MODEL
+                        + " / 自動生成（core の ModelPack）\",\n"
+                        + "  \"textures\": { \"skin\": \"item/mad_king/circle\", \"particle\": \"#skin\" },\n"
+                        + "  \"elements\": [\n    { \"from\": [0, 8, 0], \"to\": [16, 8, 16], \"shade\": false,"
+                        + " \"faces\": { \"up\": " + face + ", \"down\": " + face + " } }\n  ]\n}\n",
+                StandardCharsets.UTF_8);
     }
 
     /**
