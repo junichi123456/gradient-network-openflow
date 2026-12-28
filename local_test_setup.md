@@ -209,7 +209,7 @@ PowerShell で一度に書き換えられる。
 
 ```powershell
 $p = "E:\raid-test\server.properties"
-(Get-Content $p) -replace '^online-mode=.*','online-mode=false' -replace '^difficulty=.*','difficulty=hard' -replace '^spawn-protection=.*','spawn-protection=0' -replace '^gamemode=.*','gamemode=creative' | Set-Content $p
+(Get-Content $p) -replace '^online-mode=.*','online-mode=false' -replace '^difficulty=.*','difficulty=hard' -replace '^spawn-protection=.*','spawn-protection=0' -replace '^gamemode=.*','gamemode=creative' -replace '^white-list=.*','white-list=false' | Set-Content $p
 ```
 
 設定の意味は次のとおり。
@@ -219,8 +219,11 @@ online-mode=false
 difficulty=hard
 spawn-protection=0
 gamemode=creative
+white-list=false
 max-players=20
 ```
+
+> **26.3 はホワイトリストが既定で有効である。** `You are not whitelisted on this server!` と出て入れないときは、サーバーの画面で `whitelist add <自分の名前>` と入力する（再起動は要らない）。
 
 > `online-mode=false` は**ローカル検証専用**である。公開するサーバーでは必ず `true` に戻す。
 

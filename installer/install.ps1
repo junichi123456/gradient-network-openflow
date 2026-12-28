@@ -150,11 +150,13 @@ if (Test-Path -LiteralPath $marker) {
         Copy-Item -LiteralPath (Join-Path $Previous "server.properties") -Destination $marker -Force
         Done "引き継ぎました: $Previous"
     } else {
-        # online-mode=false なので、このPCの中からだけ入れるようにする
+        # online-mode=false なので、このPCの中からだけ入れるようにする。
+        # 26.3 はホワイトリストが既定で有効なため、切らないと自分も入れない
         [System.IO.File]::WriteAllLines($marker, [string[]]@(
             "server-ip=127.0.0.1",
             "server-port=25565",
             "online-mode=false",
+            "white-list=false",
             "level-type=minecraft\:flat",
             'generator-settings={"layers"\:[{"block"\:"minecraft\:bedrock","height"\:1},{"block"\:"minecraft\:dirt","height"\:2},{"block"\:"minecraft\:grass_block","height"\:1}],"biome"\:"minecraft\:plains"}',
             "generate-structures=false",
