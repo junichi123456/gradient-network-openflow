@@ -271,5 +271,6 @@ Write-Host "導入が終わりました。" -ForegroundColor Green
 Write-Host "  1. $server\start.bat をダブルクリックし、Done と出るまで待つ"
 Write-Host "  2. MultiMC で 26.3 を起動し、マルチプレイで localhost へ接続する"
 Write-Host "  3. 初めてなら、サーバーの画面で op <自分の名前> と入力する"
-Write-Host "  4. ゲーム内で /raid model authored → /raid spawn（衛士は /raid spawn hollow、狂王は /raid spawn king）"
+Write-Host "  4. リソースパックを使うか聞かれたら「はい」を選ぶ（個体の見た目が自動で届く）"
+Write-Host "  5. ゲーム内で /raid warp → /raid spawn king（騎士は /raid spawn、衛士は /raid spawn hollow）"
 exit 0

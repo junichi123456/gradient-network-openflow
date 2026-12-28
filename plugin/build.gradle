@@ -35,12 +35,25 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
+// 個体のモデル。参加した人へプラグインが配る（RaidPack）
+def packZip = tasks.register('packZip', Zip) {
+    from(rootProject.file('resourcepack')) {
+        include 'pack.mcmeta', 'assets/**'
+    }
+    archiveFileName = 'resourcepack.zip'
+    destinationDirectory = layout.buildDirectory.dir('pack')
+    // 中身が同じなら同じファイルになるようにする（各自の PC に保存済みのものが使われる）
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
 // core のクラスを jar に同梱する（core は外部依存を持たないため shadow は不要）
 jar {
     archiveBaseName = 'raid-plugin'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     // 閉包の中で解決するため、core の jar 生成を明示的に先行させる
     dependsOn ':core:jar'
+    from(packZip)
     from {
         configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
     }

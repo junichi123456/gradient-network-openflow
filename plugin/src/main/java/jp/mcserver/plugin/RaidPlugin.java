@@ -51,6 +51,9 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
     /** 狂王が戦場に置くブロックの台帳。 */
     private final FieldBlocks fieldBlocks = new FieldBlocks(this);
 
+    /** 参加した人へ配るリソースパック。 */
+    private final RaidPack pack = new RaidPack(this);
+
     /**
      * 飛び道具の発射地点（§12.6）。
      *
@@ -119,6 +122,8 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         RaidArena.preload(this);
         fieldBlocks.recover();
         host.start();
+        // 個体のモデル。jar と同じ中身のパックを、参加した人へ配る
+        pack.enable();
         // 地下鉄インフラ（rail_infra_spec.md）。レイドとは独立な別系統
         rail.enable();
         // 世界協議（world_council_spec.md）。国庫データは rail が開いた NationLedger を共有する
@@ -147,6 +152,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         // 表示エンティティを残さない（§12.6 の死活管理）
         despawnAll();
         fieldBlocks.restoreAll();
+        pack.disable();
         if (worldCouncil != null) {
             worldCouncil.disable();
         }
@@ -169,6 +175,9 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         }
         switch (action) {
             case "spawn" -> {
+                if (KnightDefinition.authoredModels()) {
+                    pack.warnIfMissing(player);
+                }
                 String species = args.length > 1 ? args[1] : "knight";
                 switch (species) {
                     case "king" -> {
@@ -282,6 +291,15 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
             }
         }
         return true;
+    }
+
+    /** パックが届いた人がいれば、これから出す個体は描いたモデルにする。戦闘中は変えない。 */
+    void useAuthoredModels() {
+        if (active.isEmpty()) {
+            KnightDefinition.useAuthoredModels(true);
+            HollowGuardDefinition.useAuthoredModels(true);
+            MadKingDefinition.useAuthoredModels(true);
+        }
     }
 
     /**
