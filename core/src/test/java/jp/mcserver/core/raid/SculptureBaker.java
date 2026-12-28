@@ -209,24 +209,86 @@ final class SculptureBaker {
             if (normals == null) {
                 return face.normal();
             }
-            // 凸多角形の平均値座標で、頂点の法線を混ぜる
+            double[] sum = mix(normals, q, 3);
+            double length = Math.sqrt(Sculpture.dot(sum, sum));
+            return length < 1e-6 ? face.normal() : Sculpture.scale(sum, 1 / length);
+        }
+
+        /** その位置の、布の上の位置。型紙を持たない面なら null。 */
+        double[] clothAt(double[] q) {
+            List<double[]> cloth = face.cloth();
+            if (cloth == null) {
+                return null;
+            }
+            double[] found = flat(cloth, q, 4);
+            found[0] = cloth.get(0)[0];
+            found[3] = Math.max(0, Math.min(1, found[3]));
+            return found;
+        }
+
+        /** 曲面としての法線を、マスの縁の外まで真っ直ぐに延ばしたもの。隣のマスとの継ぎ目が消える。 */
+        double[] evenNormalAt(double[] q) {
+            if (face.normals() == null) {
+                return face.normal();
+            }
+            double[] sum = flat(face.normals(), q, 3);
+            double length = Math.sqrt(Sculpture.dot(sum, sum));
+            return length < 1e-6 ? face.normal() : Sculpture.scale(sum, 1 / length);
+        }
+
+        /** 頂点ごとの値を、点の載る三角形の傾きのまま、輪郭の外へも延ばす。 */
+        private double[] flat(List<double[]> values, double[] q, int size) {
+            double best = -Double.MAX_VALUE;
+            double[] found = null;
+            for (int i = 1; i + 1 < outline.length; i++) {
+                double[] a = outline[0];
+                double[] b = outline[i];
+                double[] c = outline[i + 1];
+                double area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+                if (Math.abs(area) < 1e-9) {
+                    continue;
+                }
+                double m = ((q[0] - a[0]) * (c[1] - a[1]) - (q[1] - a[1]) * (c[0] - a[0])) / area;
+                double n = ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])) / area;
+                double inside = Math.min(1 - m - n, Math.min(m, n));
+                if (inside > best) {
+                    best = inside;
+                    found = new double[size];
+                    for (int k = 0; k < size; k++) {
+                        found[k] = values.get(0)[k] * (1 - m - n) + values.get(i)[k] * m
+                                + values.get(i + 1)[k] * n;
+                    }
+                }
+            }
+            return found == null ? values.get(0).clone() : found;
+        }
+
+        /** 頂点ごとの値を、凸多角形の平均値座標で混ぜる。 */
+        private double[] mix(List<double[]> values, double[] q, int size) {
             int n = outline.length;
-            double[] sum = new double[3];
+            double[] sum = new double[size];
+            double total = 0;
             for (int i = 0; i < n; i++) {
                 double[] a = outline[(i + n - 1) % n];
                 double[] b = outline[i];
                 double[] c = outline[(i + 1) % n];
                 double reach = Math.hypot(b[0] - q[0], b[1] - q[1]);
                 if (reach < 1e-4) {
-                    return normals.get(i);
+                    return values.get(i).clone();
                 }
                 double weight = (half(a, b, q) + half(b, c, q)) / reach;
-                for (int k = 0; k < 3; k++) {
-                    sum[k] += normals.get(i)[k] * weight;
+                total += weight;
+                for (int k = 0; k < size; k++) {
+                    sum[k] += values.get(i)[k] * weight;
                 }
             }
-            double length = Math.sqrt(Sculpture.dot(sum, sum));
-            return length < 1e-6 ? face.normal() : Sculpture.scale(sum, 1 / length);
+            if (Math.abs(total) < 1e-9) {
+                return values.get(0).clone();
+            }
+            for (int k = 0; k < size; k++) {
+                sum[k] /= total;
+            }
+            return sum;
         }
 
         /** q から見た a と b のあいだの角の、半分の正接。 */
@@ -500,6 +562,15 @@ final class SculptureBaker {
         for (int i = 0; i < 3; i++) {
             start[i] = at[i] + normal[i] * 0.06;
         }
+        // 光線の届く範囲にある塊だけを先に選ぶ
+        List<Sculpture.Solid> near = new ArrayList<>();
+        for (Sculpture.Solid solid : solids) {
+            if (solid != own && !solid.finish().translucent()
+                    && Sculpture.distance(solid.center(), start) <= solid.radius() + SHADOW_REACH
+                    && !solid.contains(start, 0)) {
+                near.add(solid);
+            }
+        }
         double open = 0;
         for (double[] ray : rays) {
             double[] d = new double[3];
@@ -507,12 +578,7 @@ final class SculptureBaker {
                 d[i] = u[i] * ray[0] + v[i] * ray[1] + normal[i] * ray[2];
             }
             double nearest = SHADOW_REACH;
-            for (Sculpture.Solid solid : solids) {
-                if (solid == own || solid.finish().translucent() || solid.contains(start, 0)
-                        || Sculpture.distance(solid.center(), start)
-                                > solid.radius() + nearest) {
-                    continue;
-                }
+            for (Sculpture.Solid solid : near) {
                 nearest = Math.min(nearest, hit(solid, start, d, nearest));
             }
             open += nearest / SHADOW_REACH;
@@ -617,14 +683,19 @@ final class SculptureBaker {
                     continue;
                 }
                 boolean royal = finish.ordinal() >= Sculpture.Finish.OBSIDIAN.ordinal();
-                double[] color = royal ? Regalia.color(finish, part.shape().drawnAt(panel.space(q)),
-                        spun(panel, q), panel.edge(q, 0.13), inset)
+                boolean vested = finish.ordinal() >= Sculpture.Finish.ROBE.ordinal();
+                double[] bent = Sculpture.apply(panel.world,
+                        vested ? panel.evenNormalAt(q) : panel.normalAt(q));
+                double[] color = vested ? Vestment.color(finish, part.shape().drawnAt(panel.space(q)),
+                        bent, panel.edge(q, 0.13), panel.clothAt(q))
+                        : royal ? Regalia.color(finish, part.shape().drawnAt(panel.space(q)),
+                        bent, panel.edge(q, 0.13), inset)
                         : color(finish, panel, q, inset, cracks, seamShift, cellSeed);
                 if (color == null) {
                     continue;   // 布の穴
                 }
                 if (!finish.glows()) {
-                    double tone = royal ? shade(spun(panel, q)) / panel.drawn : panel.tone;
+                    double tone = royal ? shade(bent) / panel.drawn : panel.tone;
                     double open = sample(shadow, (px + 0.5) / panel.width,
                             (py + 0.5) / panel.height);
                     // 隙間は黒ではなく紫へ沈める（空の色が回り込む）
@@ -730,11 +801,6 @@ final class SculptureBaker {
             }
             default -> throw new IllegalStateException("未知の素材: " + finish);
         }
-    }
-
-    /** 普段の姿勢での、その位置の法線。 */
-    private static double[] spun(Panel panel, double[] q) {
-        return Sculpture.apply(panel.world, panel.normalAt(q));
     }
 
     /** ひび。面が十分に広いときだけ、折れ線を数本走らせる。 */

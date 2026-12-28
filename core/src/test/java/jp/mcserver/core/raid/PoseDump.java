@@ -25,7 +25,14 @@ public final class PoseDump {
         HollowGuardDefinition.useAuthoredModels(true);
         MadKingDefinition.useAuthoredModels(true);
         List<String> poses = new ArrayList<>();
+        PilgrimDefinition.useAuthoredModels(true);
         for (int i = 1; i + 3 < args.length; i += 4) {
+            if (args[i].equals("pilgrim")) {
+                Rig rig = PilgrimDefinition.rig();
+                poses.add(json(rig, Skeleton.placements(rig, args[i + 2].equals("walk")
+                        ? PilgrimDefinition.walk() : PilgrimDefinition.idle(), Integer.parseInt(args[i + 3]))));
+                continue;
+            }
             RaidSpecies boss = args[i].equals("knight")
                     ? KnightDefinition.boss() : args[i].equals("king")
                     ? MadKingDefinition.boss() : HollowGuardDefinition.boss();
@@ -43,18 +50,25 @@ public final class PoseDump {
                         MadKingDefinition.relocation().animation(), tick);
                 default -> Skeleton.placements(rig, phase.motion(motion).animation(), tick);
             };
-            List<String> parts = new ArrayList<>();
-            for (Skeleton.Placement at : placements) {
-                Rig.Part part = rig.part(at.part());
-                parts.add(String.format(Locale.ROOT,
-                        "{\"part\":\"%s\",\"id\":%d,\"scale\":%s,\"at\":[%f,%f,%f],\"turn\":[%f,%f,%f]}",
-                        at.part(), part.modelId(), part.appearance().modelScale(),
-                        at.translation().x(), at.translation().y(), at.translation().z(),
-                        at.rotationDeg().x(), at.rotationDeg().y(), at.rotationDeg().z()));
-            }
-            poses.add("[" + String.join(",\n", parts) + "]");
+            poses.add(json(rig, placements));
         }
         Files.writeString(Path.of(args[0]), "[" + String.join(",\n", poses) + "]",
                 StandardCharsets.UTF_8);
+    }
+
+    private static String json(Rig rig, List<Skeleton.Placement> placements) {
+        List<String> parts = new ArrayList<>();
+        for (Skeleton.Placement at : placements) {
+            Rig.Part part = rig.part(at.part());
+            if (part.appearance() == null) {
+                continue;
+            }
+            parts.add(String.format(Locale.ROOT,
+                    "{\"part\":\"%s\",\"id\":%d,\"scale\":%s,\"at\":[%f,%f,%f],\"turn\":[%f,%f,%f]}",
+                    at.part(), part.modelId(), part.appearance().modelScale(),
+                    at.translation().x(), at.translation().y(), at.translation().z(),
+                    at.rotationDeg().x(), at.rotationDeg().y(), at.rotationDeg().z()));
+        }
+        return "[" + String.join(",\n", parts) + "]";
     }
 }

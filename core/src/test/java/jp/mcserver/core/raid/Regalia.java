@@ -251,7 +251,7 @@ final class Regalia {
 
     // ------------------------------------------------------------------ 模様
 
-    private static void blend(double[] c, double red, double green, double blue, double k) {
+    static void blend(double[] c, double red, double green, double blue, double k) {
         double t = Math.max(0, Math.min(1, k));
         c[0] += (red - c[0]) * t;
         c[1] += (green - c[1]) * t;
@@ -264,13 +264,13 @@ final class Regalia {
     }
 
     /** 画素ごとの粗さ。 */
-    private static double grain(double[] at, double density) {
+    static double grain(double[] at, double density) {
         return hash(77, Math.floor(at[0] * density), Math.floor(at[1] * density),
                 Math.floor(at[2] * density));
     }
 
     /** なめらかに変わる 0〜1 の値。{@code size} は濃淡の大きさ（単位）。 */
-    private static double cloud(long seed, double[] at, double size) {
+    static double cloud(long seed, double[] at, double size) {
         double[] cell = new double[3];
         double[] in = new double[3];
         for (int i = 0; i < 3; i++) {
@@ -294,7 +294,7 @@ final class Regalia {
     /**
      * ひびの網。散らした点の縄張りの境目からの、おおよその距離（単位）。境目で 0 になる。
      */
-    private static double web(double[] at, double size) {
+    static double web(double[] at, double size) {
         double[] q = {at[0] / size + 64, at[1] / size + 64, at[2] / size + 64};
         double[] best = null;
         double[] next = null;
@@ -321,7 +321,7 @@ final class Regalia {
     }
 
     /** 格子点ごとに決まる 0〜1 の値。 */
-    private static double hash(long seed, double x, double y, double z) {
+    static double hash(long seed, double x, double y, double z) {
         long h = seed * 0x9E3779B97F4A7C15L + (long) x * 0xC2B2AE3D27D4EB4FL
                 + (long) y * 0x165667B19E3779F9L + (long) z * 0x27D4EB2F165667C5L;
         h ^= h >>> 29;

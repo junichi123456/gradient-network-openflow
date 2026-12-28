@@ -59,6 +59,13 @@ public final class ModelPack {
         KnightDefinition.useAuthoredModels(true);
         HollowGuardDefinition.useAuthoredModels(true);
         MadKingDefinition.useAuthoredModels(true);
+        if (args.length > 1 && args[1].equals(PilgrimDefinition.ID)) {
+            // 作りかけの見た目を早く確かめるための近道。この種目だけを書き出す
+            Map<Integer, String> only = new TreeMap<>();
+            pilgrim(root, only);
+            Files.writeString(items.resolve("paper.json"), dispatch(only), StandardCharsets.UTF_8);
+            return;
+        }
         List<Species> roster = List.of(
                 new Species("knight", KnightDefinition.boss(), knightNames(),
                         (part, form) -> KnightSculpture.of(part, form == 1),
@@ -79,6 +86,7 @@ public final class ModelPack {
         }
         phantoms(root, dispatch);
         props(root, dispatch);
+        pilgrim(root, dispatch);
 
         Files.writeString(items.resolve("paper.json"), dispatch(dispatch),
                 StandardCharsets.UTF_8);
@@ -131,6 +139,35 @@ public final class ModelPack {
                 baker.write(textures);
             }
         }
+    }
+
+    /** 不帰の巡礼者。見た目だけを先に作るため、段階を持たずに骨格から直接書き出す。 */
+    private static void pilgrim(Path root, Map<Integer, String> dispatch) throws IOException {
+        PilgrimDefinition.useAuthoredModels(true);
+        Map<String, String> names = Map.ofEntries(Map.entry("胴", "torso"), Map.entry("頭", "head"),
+                Map.entry("編笠", "hat"), Map.entry("右前腕", "forearm_right"),
+                Map.entry("左前腕", "forearm_left"), Map.entry("右袖", "sleeve_right"),
+                Map.entry("左袖", "sleeve_left"), Map.entry("右身頃", "coat_right"),
+                Map.entry("左身頃", "coat_left"), Map.entry("背身頃", "coat_back"),
+                Map.entry("裳", "skirt"), Map.entry("右すね", "boot_right"),
+                Map.entry("左すね", "boot_left"), Map.entry("鈴杖", "staff"), Map.entry("鈴1", "bells1"),
+                Map.entry("鈴2", "bells2"), Map.entry("鈴3", "bells3"), Map.entry("鈴4", "bells4"));
+        Path models = root.resolve("assets/minecraft/models/" + PilgrimDefinition.ID);
+        SculptureBaker baker = new SculptureBaker("item/" + PilgrimDefinition.ID + "/sculpt");
+        Rig rig = PilgrimDefinition.rig();
+        for (Skeleton.Placement at : Skeleton.placements(rig, PilgrimDefinition.idle(), 0)) {
+            Rig.Part part = rig.part(at.part());
+            if (part.appearance() == null) {
+                continue;
+            }
+            String file = names.get(at.part());
+            baker.add(models.resolve(file + ".json"), at.part() + " / ID " + part.modelId(),
+                    PilgrimSculpture.of(at.part()),
+                    part.appearance().modelScale() / PilgrimDefinition.size(at.part()),
+                    at.rotationDeg(), PilgrimSculpture.density(at.part()));
+            dispatch.put(part.modelId(), PilgrimDefinition.ID + "/" + file);
+        }
+        baker.write(root.resolve("assets/minecraft/textures"));
     }
 
     /** 待機の最初の姿勢での、部位ごとの向き。陰影の補正に使う。 */

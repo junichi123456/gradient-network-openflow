@@ -395,7 +395,7 @@ final class MadKingSculpture {
         return z;
     }
 
-    private static double[] face(double k, double y) {
+    static double[] face(double k, double y) {
         double a = Math.toRadians(104) * Math.signum(k) * Math.pow(Math.abs(k), 1.30);
         double[] row = skull(y);
         double x = row[1] * Math.signum(a) * Math.pow(Math.abs(Math.sin(a)), 0.95);

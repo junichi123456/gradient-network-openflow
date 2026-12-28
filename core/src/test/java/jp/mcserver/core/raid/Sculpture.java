@@ -60,7 +60,31 @@ final class Sculpture {
         /** 胸と光輪の、金色の光。 */
         AURUM,
         /** 王笏の、青紫の光。 */
-        AMETHYST;
+        AMETHYST,
+        /** 巡礼者の羽織の表。黒い絹に金の刺繍が載る（{@link Vestment}）。ここから下は巡礼者の素材である。 */
+        ROBE,
+        /** 羽織の裏。濡れたように光る翡翠色の繻子。 */
+        JADE,
+        /** 裳。黒地に赤銅色の花唐草。 */
+        BROCADE,
+        /** 合わせの着物と帯。黒い地紋が入る。 */
+        SILK,
+        /** 編笠の黒い編み目と、縁の雷文。 */
+        WICKER,
+        /** 鈴の古い真鍮。 */
+        BRASS,
+        /** 杖の柄。艶の出た古木。 */
+        STAVE,
+        /** 首飾りや留め具の、磨かれた金。 */
+        GILT,
+        /** 首飾りの宝石。 */
+        GEM,
+        /** 血の気の無い肌。 */
+        PALE,
+        /** 笠の影に沈んだ顔。 */
+        SHADED,
+        /** 黒い革の長靴。 */
+        LEATHER;
 
         boolean glows() {
             return this == EYE || this == EDGE || this == GHOST || this == GHOST_EDGE
@@ -102,9 +126,24 @@ final class Sculpture {
      * 平らな凸多角形。頂点は外から見て反時計回り。
      *
      * @param normals 頂点ごとの、曲面としての法線。滑らかな陰影に使う。平らな面なら null
+     * @param cloth   頂点ごとの、布の上の位置（{@link Weave}）。模様を持たない面なら null
      */
     record Face(Finish finish, double[] normal, double offset, List<double[]> corners,
-                List<double[]> normals) {
+                List<double[]> normals, List<double[]> cloth) {
+
+        Face(Finish finish, double[] normal, double offset, List<double[]> corners,
+             List<double[]> normals) {
+            this(finish, normal, offset, corners, normals, null);
+        }
+    }
+
+    /**
+     * 布の表と裏。
+     *
+     * @param lining 裏の素材
+     * @param cloth  格子点ごとの、布の上の位置。{@code {型紙の番号, 横, 裾からの高さ, 襞の深さ}}
+     */
+    record Weave(Finish lining, double[][][] cloth) {
     }
 
     private final List<Solid> solids = new ArrayList<>();
@@ -122,6 +161,23 @@ final class Sculpture {
     Sculpture at(double x, double y, double z, double rx, double ry, double rz, Runnable body) {
         double[] saved = matrix;
         matrix = multiply(matrix, compose(x, y, z, rx, ry, rz));
+        body.run();
+        matrix = saved;
+        return this;
+    }
+
+    /** 部位の姿勢を打ち消し、個体の足元を原点とした座標の中で作る。 */
+    Sculpture within(Skeleton.Mat4 stance, Runnable body) {
+        Skeleton.Mat4 m = stance.inverseRigid();
+        double[] saved = matrix;
+        double[] rows = new double[12];
+        for (int column = 0; column < 4; column++) {
+            Vec3 c = column < 3 ? m.axis(column) : m.position();
+            rows[column] = c.x();
+            rows[4 + column] = c.y();
+            rows[8 + column] = c.z();
+        }
+        matrix = multiply(matrix, rows);
         body.run();
         matrix = saved;
         return this;
@@ -231,6 +287,32 @@ final class Sculpture {
         }
     }
 
+    /** 直前に足した布の1マスの、表と裏の面へ、布の上の位置と裏の素材を持たせる。 */
+    private void dress(double[][] points, double[][] cloth, Finish lining) {
+        Solid solid = solids.get(solids.size() - 1);
+        solid.faces().replaceAll(face -> {
+            if (solid.buried(face)) {
+                return face;
+            }
+            for (int side = 0; side < 2; side++) {
+                List<double[]> found = new ArrayList<>();
+                for (double[] corner : face.corners()) {
+                    for (int i = 0; i < 4; i++) {
+                        if (distance(apply(matrix, points[i * 2 + side]), corner) < 2e-3) {
+                            found.add(cloth[i]);
+                            break;
+                        }
+                    }
+                }
+                if (found.size() == face.corners().size()) {
+                    return new Face(side == 0 ? face.finish() : lining, face.normal(),
+                            face.offset(), face.corners(), face.normals(), found);
+                }
+            }
+            return face;
+        });
+    }
+
     /** 面の頂点すべてに曲面の法線があれば、それを持たせる。 */
     private Face smooth(Face face, double[][] points, double[][] normals, double[] turn,
                         List<Face> buried) {
@@ -264,6 +346,12 @@ final class Sculpture {
      * @param back   裏面も見えるか
      */
     Sculpture shell(Finish finish, double[][][] grid, double thick, boolean closed, boolean back) {
+        return shell(finish, grid, null, thick, closed, back);
+    }
+
+    /** 布の曲面。表と裏で素材が変わり、表には型紙の模様が載る。 */
+    Sculpture shell(Finish finish, double[][][] grid, Weave weave, double thick, boolean closed,
+                    boolean back) {
         int rows = grid.length;
         int columns = grid[0].length;
         double[][][] inner = new double[rows][columns][];
@@ -305,9 +393,24 @@ final class Sculpture {
                 if (!back) {
                     joints.add(new double[][] {a[1], b[1], c[1], d[1]});
                 }
-                add(finish, new double[][] {a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]},
-                        new double[][] {normals[v][u], null, normals[v][w], null,
-                                normals[v + 1][w], null, normals[v + 1][u], null}, joints);
+                double[][] points = {a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]};
+                double[][] shades = {normals[v][u], null, normals[v][w], null,
+                        normals[v + 1][w], null, normals[v + 1][u], null};
+                double[][] cloth = null;
+                if (weave != null) {
+                    // 一周する布は、継ぎ目のマスだけ横の位置を1周ぶん先へ送る
+                    double[][] low = weave.cloth()[v];
+                    double[][] high = weave.cloth()[v + 1];
+                    int next = closed && w == 0 ? columns : w;
+                    cloth = new double[][] {low[u], low[next], high[next], high[u]};
+                    for (int i = 0; i < 4; i++) {
+                        shades[i * 2 + 1] = shades[i * 2] == null ? null : scale(shades[i * 2], -1);
+                    }
+                }
+                add(finish, points, shades, joints);
+                if (weave != null) {
+                    dress(points, cloth, weave.lining());
+                }
             }
         }
         return this;
