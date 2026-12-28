@@ -112,6 +112,33 @@ public final class RaidDrop {
     public record Grant(String id, String displayName, int amount, boolean copyable) {
     }
 
+    /** 品の名前に付く、個体ごとの呼び名。知らない個体は騎士として扱う。 */
+    public static String title(String species) {
+        return switch (species) {
+            case "hollow_guard" -> "虚刃";
+            case MadKingDefinition.ID -> "狂王";
+            default -> KNIGHT_TITLE;
+        };
+    }
+
+    /** 品の説明に書く個体の名前。 */
+    public static String bossName(String species) {
+        return switch (species) {
+            case "hollow_guard" -> "虚刃の衛士";
+            case MadKingDefinition.ID -> "覇権の狂王";
+            default -> "騎士型";
+        };
+    }
+
+    private static final String KNIGHT_TITLE = "反骨裂き";
+
+    /** 1人ぶんのドロップを、その個体の呼び名で決める。中身の種類と確率はどの個体も同じである。 */
+    public static List<Grant> roll(RandomGenerator random, String species) {
+        return roll(random).stream().map(grant -> new Grant(grant.id(),
+                grant.displayName().replace(KNIGHT_TITLE, title(species)), grant.amount(),
+                grant.copyable())).toList();
+    }
+
     /** 1人ぶんのドロップを決める。確定枠 + 抽選枠1つ。 */
     public static List<Grant> roll(RandomGenerator random) {
         List<Grant> grants = new ArrayList<>();

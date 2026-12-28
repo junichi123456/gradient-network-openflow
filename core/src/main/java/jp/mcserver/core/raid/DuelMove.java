@@ -35,7 +35,7 @@ record DuelMove(String name, DuelPose.Style style, int frames, int hitFrom, int 
     }
 
     /** 直前のキーからの差分で書いたキー。{@code changes} が null なら構えへ戻る。 */
-    private record Step(int frame, Ease ease, String changes) {
+    record Step(int frame, Ease ease, String changes) {
     }
 
     /** 構え以外のすべてのキーに差分を加えた同じ技。体格に合わせて間合いを直すときに使う。 */
@@ -81,9 +81,9 @@ record DuelMove(String name, DuelPose.Style style, int frames, int hitFrom, int 
 
     private static final Ease SMOOTH = Ease.SMOOTH;
     private static final Ease OUT = Ease.OUT;
-    private static final String BACK = null;
+    static final String BACK = null;
 
-    private static Step key(int frame, Ease ease, String changes) {
+    static Step key(int frame, Ease ease, String changes) {
         return new Step(frame, ease, changes);
     }
 
@@ -91,7 +91,7 @@ record DuelMove(String name, DuelPose.Style style, int frames, int hitFrom, int 
      * @param wide 横へ薙ぐ技か。突きと縦斬りは、右手で持っていても切っ先が体の正面へ来るように
      *             武器の振れを補う。薙ぐ技では補わない
      */
-    private static DuelMove move(DuelPose.Style style, String name, int frames, int hitFrom,
+    static DuelMove move(DuelPose.Style style, String name, int frames, int hitFrom,
                                  int hitTo, boolean wide, Step... steps) {
         DuelPose current = style.base;
         List<Key> keys = new java.util.ArrayList<>(List.of(new Key(0, current, SMOOTH)));

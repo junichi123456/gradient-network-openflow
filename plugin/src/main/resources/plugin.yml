@@ -1,12 +1,12 @@
 name: RaidPlugin
-version: 0.2.0
+version: 0.3.0
 main: jp.mcserver.plugin.RaidPlugin
 api-version: '1.26'
 description: レイド個体の検証（§12）と村人の取引テーブル（§3.2）、地下鉄インフラ（rail_infra_spec.md）、世界協議（world_council_spec.md）、競馬専用ワールド（§27、試験実装）
 commands:
   raid:
     description: レイドの開催（登録・開始）と個体の検証
-    usage: /raid slots|join|leave|solo | /raid spawn [knight|hollow]|despawn|info|god|calibrate|dump|axes | /raid model authored|vanilla | /raid arena|warp|begin
+    usage: /raid slots|join|leave|solo | /raid spawn [knight|hollow|king]|despawn|info|god|calibrate|dump|axes | /raid model authored|vanilla | /raid arena|warp|begin
     permission: raid.test
   rail:
     description: 地下鉄インフラの確認・駅舎認定・運営操作

@@ -197,6 +197,11 @@ abstract class RaidBossBase implements RaidBoss {
                 BarStyle.SEGMENTED_10);
     }
 
+    @Override
+    public String speciesId() {
+        return species.id();
+    }
+
     int participants() {
         return participants;
     }
@@ -339,6 +344,7 @@ abstract class RaidBossBase implements RaidBoss {
             }
             default -> { }
         }
+        onTickEnd();
     }
 
     private void enter(State next) {
@@ -427,7 +433,13 @@ abstract class RaidBossBase implements RaidBoss {
         MotionSelector.Situation situation = new MotionSelector.Situation(
                 distanceToNearest(), surrounding(), rage.enraged(),
                 !stage.contains(here.getX(), here.getZ()));
-        motion = selector.select(phase, situation, totalTick).motion();
+        begin(selector.select(phase, situation, totalTick).motion());
+    }
+
+    /** 技を始める。選択によらず決まった技を出すとき（遷都など）にも使う。 */
+    void begin(MotionSpec next) {
+        Location here = rig.origin();
+        motion = next;
         struckByWindow.clear();
         struck.clear();
         interrupted = false;
@@ -453,6 +465,7 @@ abstract class RaidBossBase implements RaidBoss {
         });
         enter(State.MOTION);
         playMotionStartEffect();
+        onMotionStart(motion);
     }
 
     private void runMotion() {
@@ -477,6 +490,7 @@ abstract class RaidBossBase implements RaidBoss {
             }
         }
 
+        onMotionTick(motion, tick);
         motion.leap().ifPresent(leap -> runLeap(leap, tick));
         motion.charge().ifPresent(run -> runCharge(run, tick));
         motion.orbit().ifPresent(orbit -> {
@@ -510,7 +524,7 @@ abstract class RaidBossBase implements RaidBoss {
         });
 
         if (interrupted || tick >= animation.durationTicks()) {
-            if (!interrupted && !landedThisMotion && motion.charge().isPresent()) {
+            if (!interrupted && !landedThisMotion && exposesOnWhiff(motion)) {
                 parts.expose(PartTracker.WHIFF_EXPOSURE_TICKS);
                 announce("§e" + motion.name() + " を空振りした — 弱点が露出");
                 sound("block.beacon.activate", 1.0f, 1.6f);
@@ -654,8 +668,9 @@ abstract class RaidBossBase implements RaidBoss {
             rig.moveTo(leapTo.clone());
             waveCenter = leapTo.clone();
             sound("entity.generic.explode", 1.8f, 0.6f);
-            sound("block.anvil_land", 1.6f, 0.5f);
+            sound("block.anvil.land", 1.6f, 0.5f);
             particles(Particle.EXPLOSION_EMITTER, leapTo.clone().add(0, 0.5, 0), 3, 0.8);
+            onLeapLanded(leapTo.clone());
         }
     }
 
@@ -679,7 +694,7 @@ abstract class RaidBossBase implements RaidBoss {
             }
             double distance = at.toVector().setY(waveCenter.getY())
                     .distance(waveCenter.toVector());
-            if (distance <= inner || distance > outer) {
+            if (distance <= inner || distance > outer || !waveReaches(player)) {
                 continue;
             }
             if (!struck.add(player.getUniqueId())) {
@@ -748,7 +763,7 @@ abstract class RaidBossBase implements RaidBoss {
             amount = ShieldGuard.damageThrough(amount);
         }
         if (amount > 0) {
-            target.damage(amount);
+            wound(target, amount);
         }
         landedThisMotion = true;
         rage.landedHit();
@@ -835,6 +850,100 @@ abstract class RaidBossBase implements RaidBoss {
             next.setY(up);
         }
         target.setVelocity(next);
+    }
+
+    // ------------------------------------------------------------ 種ごとに差し替える規則
+    //
+    // 既定の動きは、騎士型と虚刃の衛士がこれまで持っていた動きそのものである。
+
+    /** 技を始めた直後に呼ばれる。 */
+    protected void onMotionStart(MotionSpec started) {
+    }
+
+    /** 技の1tickごとに呼ばれる。姿勢を送ったあと、跳躍・突進・攻撃判定より前である。 */
+    protected void onMotionTick(MotionSpec running, int tick) {
+    }
+
+    /** 1tickの最後、体を動かし終えたあとに呼ばれる。 */
+    protected void onTickEnd() {
+    }
+
+    /** 跳躍が着地した瞬間に呼ばれる。衝撃波の判定より前である。 */
+    protected void onLeapLanded(Location at) {
+    }
+
+    /** 当たらずに終わると弱点が露出する技か。 */
+    protected boolean exposesOnWhiff(MotionSpec finished) {
+        return finished.charge().isPresent();
+    }
+
+    /** 広がる衝撃波が、その相手の高さまで届くか。 */
+    protected boolean waveReaches(Player target) {
+        return true;
+    }
+
+    /** 段階が変わったときに画面へ出す言葉。 */
+    protected String phaseChangeWords() {
+        return species.displayName() + "の姿が変わった";
+    }
+
+    /** 体力を減らす。盾と激昂の計算は済んでいる。 */
+    protected void wound(Player target, double amount) {
+        target.damage(amount);
+    }
+
+    /** いま出している技。出していなければ null。 */
+    MotionSpec running() {
+        return state == State.MOTION ? motion : null;
+    }
+
+    /** 技を始めてから何tickめか。 */
+    int motionTick() {
+        return stateTick;
+    }
+
+    /** 登場の落下中か。 */
+    boolean entering() {
+        return state == State.ENTER;
+    }
+
+    String phaseName() {
+        return phase.name();
+    }
+
+    boolean enraged() {
+        return rage.enraged();
+    }
+
+    double bodyYaw() {
+        return bodyYaw;
+    }
+
+    /** 戦場の中心（床の上）。 */
+    Location stageCenter() {
+        return stageCenter.clone();
+    }
+
+    /** 跳躍の着地点を決め直す。 */
+    void leapTo(Location at) {
+        leapTo = at.clone();
+    }
+
+    /** 地面に合わせず、そのままの位置へ動かす（浮かぶ・滑るとき）。 */
+    void moveBody(Location at) {
+        rig.moveTo(at);
+    }
+
+    /** 技とは別の契機で弱点を開く。 */
+    void exposeWeakPoint(int ticks, String message) {
+        parts.expose(ticks);
+        announce(message);
+        sound("block.beacon.activate", 1.2f, 1.5f);
+    }
+
+    /** いまの技が当たったものとして扱う（空振りの露出を起こさない）。 */
+    void markLanded() {
+        landedThisMotion = true;
     }
 
     // ------------------------------------------------------------ 特殊系統（浮遊武器）の下請け
@@ -936,7 +1045,7 @@ abstract class RaidBossBase implements RaidBoss {
             }
         }
         if (amount > 0) {
-            target.damage(amount);
+            wound(target, amount);
         }
         rage.landedHit();
         knockbackFrom(target, source, backBlocks, upBlocks);
@@ -964,7 +1073,7 @@ abstract class RaidBossBase implements RaidBoss {
 
     /** 円形の衝撃波。個体の技とは独立した攻撃源から起こす（浮遊剣の着地など）。 */
     void shockwaveAt(Location center, double radius, double height, double damage) {
-        sound("block.anvil_land", 1.4f, 0.7f);
+        sound("block.anvil.land", 1.4f, 0.7f);
         particles(Particle.EXPLOSION, center, 6, 1.0);
         for (double angle = 0; angle < 360; angle += 8) {
             double radians = Math.toRadians(angle);
@@ -979,7 +1088,7 @@ abstract class RaidBossBase implements RaidBoss {
 
     private void shockwave(MotionSpec.AreaEffect area) {
         Location center = rig.origin();
-        sound("block.anvil_land", 1.6f, 0.6f);
+        sound("block.anvil.land", 1.6f, 0.6f);
         particles(Particle.EXPLOSION, center, 8, 1.5);
         for (double angle = 0; angle < 360; angle += 6) {
             double radians = Math.toRadians(angle);
@@ -1080,11 +1189,13 @@ abstract class RaidBossBase implements RaidBoss {
                 + " / 次は %.0f 必要", parryCount, motion.name(),
                 parry.requiredDamage(parryCount)));
         sound("item.shield.block", 1.4f, 0.8f);
-        sound("block.anvil_land", 1.0f, 1.8f);
+        sound("block.anvil.land", 1.0f, 1.8f);
         String flashPart = motion.damageWindows().isEmpty()
                 ? null : motion.damageWindows().get(0).part();
         particles(Particle.CRIT, flashPart == null ? rig.origin() : rig.centerOf(flashPart), 40, 0.6);
-        particles(Particle.FLASH, rig.origin().add(0, 1.5, 0), 1, 0);
+        // 閃光は色を渡さないと例外になり、この打撃の残りの処理（討伐の判定）まで止まる
+        Location flash = rig.origin().add(0, 1.5, 0);
+        flash.getWorld().spawnParticle(Particle.FLASH, flash, 1, 0, 0, 0, 0, org.bukkit.Color.WHITE);
     }
 
     // ------------------------------------------------------------ 状態の演出
@@ -1174,7 +1285,7 @@ abstract class RaidBossBase implements RaidBoss {
         transition.clear();
         enter(State.IDLE);
         announce("§5" + phase.name() + " へ移行 — " + phase.gimmick());
-        title("§5" + phase.name(), "§7" + species.displayName() + "の姿が変わった");
+        title("§5" + phase.name(), "§7" + phaseChangeWords());
         sound("entity.ender_dragon.growl", 1.6f, 0.8f);
         particles(Particle.EXPLOSION_EMITTER, origin.clone().add(0, 1.5, 0), 4, 1.0);
         particles(Particle.SOUL_FIRE_FLAME, origin.clone().add(0, 1.5, 0), 60, 1.5);
@@ -1381,13 +1492,13 @@ abstract class RaidBossBase implements RaidBoss {
 
     // ------------------------------------------------------------ 演出の下請け
 
-    private void announce(String message) {
+    void announce(String message) {
         for (Player player : rig.origin().getWorld().getPlayers()) {
             player.sendMessage("[" + tuning.announceTag() + "] " + message);
         }
     }
 
-    private void title(String main, String sub) {
+    void title(String main, String sub) {
         for (Player player : rig.origin().getWorld().getPlayers()) {
             player.sendTitle(main, sub, 5, 30, 10);
         }

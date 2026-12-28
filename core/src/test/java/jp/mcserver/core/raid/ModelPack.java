@@ -12,6 +12,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiFunction;
+import java.util.function.ToDoubleFunction;
+import java.util.function.ToIntFunction;
 
 /**
  * リソースパックのモデルを生成する（`raid_model_spec.md` §8）。
@@ -39,9 +41,13 @@ public final class ModelPack {
      * @param boss     骨格・段階の定義
      * @param names    部位名（日本語） → モデルのファイル名
      * @param sculptor 部位名と段階の番号（0から）から彫刻を引く
+     * @param density  部位名から、1単位あたりの画素数を引く
+     * @param size     部位名から、彫刻に対する表示の大きさを引く
      */
     private record Species(String id, RaidSpecies boss, Map<String, String> names,
-                           BiFunction<String, Integer, Sculpture> sculptor) {
+                           BiFunction<String, Integer, Sculpture> sculptor,
+                           ToIntFunction<String> density,
+                           ToDoubleFunction<String> size) {
     }
 
     public static void main(String[] args) throws IOException {
@@ -52,11 +58,17 @@ public final class ModelPack {
         // 描いたモデル用の骨格で組む（角や穂先が独立した部位にならない）
         KnightDefinition.useAuthoredModels(true);
         HollowGuardDefinition.useAuthoredModels(true);
+        MadKingDefinition.useAuthoredModels(true);
         List<Species> roster = List.of(
                 new Species("knight", KnightDefinition.boss(), knightNames(),
-                        (part, form) -> KnightSculpture.of(part, form == 1)),
+                        (part, form) -> KnightSculpture.of(part, form == 1),
+                        part -> SculptureBaker.DENSITY, part -> 1),
                 new Species("hollow_guard", HollowGuardDefinition.boss(), hollowGuardNames(),
-                        (part, form) -> HollowGuardSculpture.of(part)));
+                        (part, form) -> HollowGuardSculpture.of(part),
+                        part -> SculptureBaker.DENSITY, part -> 1),
+                new Species("mad_king", MadKingDefinition.boss(), madKingNames(),
+                        (part, form) -> MadKingSculpture.of(part),
+                        MadKingSculpture::density, MadKingDefinition::size));
 
         // threshold の昇順に並べる必要があるため、ID を鍵にした木で全種目ぶん集める
         Map<Integer, String> dispatch = new TreeMap<>();
@@ -66,6 +78,7 @@ public final class ModelPack {
             generate(root, species, dispatch);
         }
         phantoms(root, dispatch);
+        props(root, dispatch);
 
         Files.writeString(items.resolve("paper.json"), dispatch(dispatch),
                 StandardCharsets.UTF_8);
@@ -108,7 +121,9 @@ public final class ModelPack {
                 baker.add(directory.resolve(file + ".json"),
                         partName + " / ID " + part.modelId(),
                         species.sculptor().apply(partName, index),
-                        part.appearance().modelScale(), stance.get(partName));
+                        part.appearance().modelScale() / species.size().applyAsDouble(partName),
+                        stance.get(partName),
+                        species.density().applyAsInt(partName));
                 dispatch.put(part.modelId(),
                         species.id() + "/" + (multiForm ? form + "/" : "") + file);
             }
@@ -136,6 +151,18 @@ public final class ModelPack {
                     "浮遊剣 / ID " + kind.id, HollowGuardSculpture.phantom(kind),
                     HollowGuardDefinition.PHANTOM_MODEL_SCALE, Vec3.ZERO);
             dispatch.put(kind.id, "hollow_guard/" + kind.file);
+        }
+        baker.write(root.resolve("assets/minecraft/textures"));
+    }
+
+    /** 狂王の飾り（玉座・幻の兵・矢・石）。これも骨格に属さない。 */
+    private static void props(Path root, Map<Integer, String> dispatch) throws IOException {
+        SculptureBaker baker = new SculptureBaker("item/mad_king/props");
+        for (MadKingProps.Prop prop : MadKingProps.Prop.values()) {
+            baker.add(root.resolve("assets/minecraft/models/mad_king/" + prop.file + ".json"),
+                    "飾り / ID " + prop.id, MadKingProps.of(prop),
+                    MadKingDefinition.PROP_MODEL_SCALE, Vec3.ZERO, prop.density);
+            dispatch.put(prop.id, "mad_king/" + prop.file);
         }
         baker.write(root.resolve("assets/minecraft/textures"));
     }
@@ -223,5 +250,20 @@ public final class ModelPack {
                 Map.entry("右すね", "shin_right"), Map.entry("左すね", "shin_left"),
                 Map.entry("剣", "sword"), Map.entry("外套", "cape"), Map.entry("外套裾", "cape_hem"),
                 Map.entry("剣陣", "blade_array"));
+    }
+
+    // ------------------------------------------------------------------ 対応表（覇権の狂王）
+
+    private static Map<String, String> madKingNames() {
+        return Map.ofEntries(
+                Map.entry("胴", "torso"), Map.entry("頭", "head"), Map.entry("王冠", "crown"),
+                Map.entry("襟", "collar"), Map.entry("光輪", "halo"),
+                Map.entry("右肩", "shoulder_right"), Map.entry("左肩", "shoulder_left"),
+                Map.entry("右腕", "arm_right"), Map.entry("左腕", "arm_left"),
+                Map.entry("右前腕", "forearm_right"), Map.entry("左前腕", "forearm_left"),
+                Map.entry("右足", "leg_right"), Map.entry("左足", "leg_left"),
+                Map.entry("右すね", "shin_right"), Map.entry("左すね", "shin_left"),
+                Map.entry("王笏", "sceptre"), Map.entry("外套", "cape"),
+                Map.entry("外套裾", "cape_hem"));
     }
 }

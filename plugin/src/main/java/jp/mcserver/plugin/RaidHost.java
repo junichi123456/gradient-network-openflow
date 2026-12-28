@@ -50,9 +50,9 @@ final class RaidHost implements Listener {
     /**
      * 出現する個体の週替わりローテーション（§12.2）。
      *
-     * <p><b>実装済みの2種のみ。</b>構想は11種（{@code raid_species.md}）だが、今回のロー
-     * テーション配線は実際に出せる種だけを対象にした。新しい種を実装したら
-     * {@link Raid.Rotation#add} で末尾に加える。
+     * <p><b>騎士と虚刃の衛士の2種である。</b>覇権の狂王は実装済みだが、出現順が最後の
+     * 5番目と決まっているため、3・4番目の種ができるまで入れない（{@code raid_species.md} §3）。
+     * それまでは {@code /raid spawn king} と、狂王の単身討伐許可証で戦える。
      */
     private static final Raid.Rotation ROTATION = new Raid.Rotation(List.of("knight", "hollow"));
 
@@ -67,6 +67,8 @@ final class RaidHost implements Listener {
     private String announcedFor = "";
 
     private RaidSession session;
+    /** 単身討伐の相手。許可証を落とした個体である。開催枠では null（週替わりに従う） */
+    private String soloSpecies;
     private BukkitTask watcher;
     /** 個体を出すまでの残り（tick）。0 未満なら出す予定は無い */
     private int spawnCountdown = -1;
@@ -193,10 +195,17 @@ final class RaidHost implements Listener {
      */
     private void spawnBoss() {
         World world = session.arena().getWorld();
-        String species = ROTATION.speciesForWeek(currentWeek());
+        String species = soloSpecies != null ? soloSpecies
+                : ROTATION.speciesForWeek(currentWeek());
         RaidBoss boss;
         String label;
-        if (species.equals("hollow")) {
+        if (species.equals(jp.mcserver.core.raid.MadKingDefinition.ID)) {
+            MadKingBoss king = new MadKingBoss(plugin, RaidArena.bossDrop(world),
+                    RaidArena.FACING_NORTH, true);
+            king.spawn();
+            boss = king;
+            label = "覇権の狂王";
+        } else if (species.startsWith("hollow")) {
             HollowGuardBoss hollow = new HollowGuardBoss(plugin, RaidArena.bossDrop(world),
                     RaidArena.FACING_NORTH, true);
             hollow.spawn();
@@ -233,6 +242,7 @@ final class RaidHost implements Listener {
     private void finish() {
         RaidSession ended = session;
         session = null;
+        soloSpecies = null;
         if (ended == null) {
             return;
         }
@@ -435,6 +445,7 @@ final class RaidHost implements Listener {
             player.sendMessage("§c会場（ワールド " + RaidArena.WORLD + "）が読み込めません");
             return;
         }
+        soloSpecies = RaidLoot.speciesOf(permit, plugin);
         permit.setAmount(permit.getAmount() - 1);
         session = new RaidSession(today(), 0, RaidArena.center(world),
                 System.currentTimeMillis());

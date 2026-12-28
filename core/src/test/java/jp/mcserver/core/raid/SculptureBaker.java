@@ -31,7 +31,7 @@ import javax.imageio.ImageIO;
 final class SculptureBaker {
 
     /** 1単位あたりの画素数。1ブロックでは 96 画素になる。 */
-    private static final int DENSITY = 6;
+    static final int DENSITY = 6;
 
     /** 絵の中で面どうしを離す画素数。隣の色のにじみを防ぐ。 */
     private static final int PADDING = 2;
@@ -63,20 +63,27 @@ final class SculptureBaker {
      * @param rotation 普段の姿勢での向き（度、XYZ 順）。陰影の補正に使う
      */
     void add(Path file, String comment, Sculpture sculpture, double scale, Vec3 rotation) {
+        add(file, comment, sculpture, scale, rotation, DENSITY);
+    }
+
+    /** @param density 1単位あたりの画素数。顔のように近くで見る部位は細かくする */
+    void add(Path file, String comment, Sculpture sculpture, double scale, Vec3 rotation,
+             int density) {
         List<Panel> panels = new ArrayList<>();
         double[] world = Sculpture.compose(0, 0, 0, rotation.x(), rotation.y(), rotation.z());
         List<Sculpture.Solid> solids = sculpture.solids();
         for (Sculpture.Solid solid : solids) {
             for (Sculpture.Face face : solid.faces()) {
-                if (!hidden(face, solid, solids)) {
-                    panels.add(new Panel(face, solid, world));
+                if (!solid.buried(face) && !hidden(face, solid, solids)) {
+                    panels.add(new Panel(face, solid, world, density));
                 }
             }
         }
-        parts.add(new Part(file, comment, solids, panels, scale));
+        parts.add(new Part(file, comment, sculpture, solids, panels, scale));
     }
 
-    private record Part(Path file, String comment, List<Sculpture.Solid> solids,
+    private record Part(Path file, String comment, Sculpture shape,
+                        List<Sculpture.Solid> solids,
                         List<Panel> panels, double scale) {
     }
 
@@ -94,10 +101,16 @@ final class SculptureBaker {
         final double depth;
         /** 辺ごとの、隣の面との折れ具合（0〜1）。ほぼ平らに続く辺には縁の光を入れない。 */
         final double[] fold;
+        final int density;
+        final double[] world;
+        /** 実際に当たる明るさ。面ごとに一定である。 */
+        final double drawn;
         int x;
         int y;
 
-        Panel(Sculpture.Face face, Sculpture.Solid solid, double[] world) {
+        Panel(Sculpture.Face face, Sculpture.Solid solid, double[] world, int density) {
+            this.density = density;
+            this.world = world;
             this.face = face;
             this.solid = solid;
             this.v = Sculpture.up(face.normal());
@@ -125,10 +138,11 @@ final class SculptureBaker {
                         Sculpture.dot(corner, v) - cv};
             }
             // 半画素ずつ広げ、隣の面との間に隙間が見えないようにする
-            this.width = (int) Math.ceil((maxU - minU) * DENSITY) + 1;
-            this.height = (int) Math.ceil((maxV - minV) * DENSITY) + 1;
+            int rim = face.normals() == null ? 1 : 3;   // 曲面は隣のマスへ少し重ねる
+            this.width = (int) Math.ceil((maxU - minU) * density) + rim;
+            this.height = (int) Math.ceil((maxV - minV) * density) + rim;
             double real = shade(Sculpture.apply(world, face.normal()));
-            double drawn = light(Sculpture.apply(world, nearestAxis(face.normal())));
+            this.drawn = light(Sculpture.apply(world, nearestAxis(face.normal())));
             this.tone = real / drawn;
             this.depth = real;
             this.fold = new double[outline.length];
@@ -142,6 +156,9 @@ final class SculptureBaker {
                                    double[] a, double[] b) {
             for (Sculpture.Face other : solid.faces()) {
                 if (other != face && touches(other, a) && touches(other, b)) {
+                    if (solid.buried(other)) {
+                        return 0;   // 隣のマスへ続く。縁ではない
+                    }
                     double angle = Math.toDegrees(Math.acos(Math.max(-1,
                             Math.min(1, Sculpture.dot(face.normal(), other.normal())))));
                     return Math.max(0, Math.min(1, (angle - 14) / 22));
@@ -161,6 +178,11 @@ final class SculptureBaker {
 
         /** 縁の光の強さ（0〜1）。はっきり折れた辺のすぐ内側だけが光る。 */
         double edge(double[] q) {
+            return edge(q, 0.17);
+        }
+
+        /** @param width 光る幅（単位） */
+        double edge(double[] q, double width) {
             double strongest = 0;
             for (int i = 0; i < outline.length; i++) {
                 double[] a = outline[i];
@@ -168,7 +190,7 @@ final class SculptureBaker {
                 double ex = b[0] - a[0];
                 double ey = b[1] - a[1];
                 double gap = (ex * (q[1] - a[1]) - ey * (q[0] - a[0])) / Math.hypot(ex, ey);
-                if (gap < 0.17) {
+                if (gap < width) {
                     strongest = Math.max(strongest, fold[i]);
                 }
             }
@@ -177,8 +199,46 @@ final class SculptureBaker {
 
         /** 画素の中心の、面の中での位置（単位）。 */
         double[] local(int px, int py) {
-            return new double[] {(px + 0.5 - width / 2.0) / DENSITY,
-                    (height / 2.0 - py - 0.5) / DENSITY};
+            return new double[] {(px + 0.5 - width / 2.0) / density,
+                    (height / 2.0 - py - 0.5) / density};
+        }
+
+        /** その位置の、曲面としての法線（部位の座標）。平らな面なら面の法線。 */
+        double[] normalAt(double[] q) {
+            List<double[]> normals = face.normals();
+            if (normals == null) {
+                return face.normal();
+            }
+            // 凸多角形の平均値座標で、頂点の法線を混ぜる
+            int n = outline.length;
+            double[] sum = new double[3];
+            for (int i = 0; i < n; i++) {
+                double[] a = outline[(i + n - 1) % n];
+                double[] b = outline[i];
+                double[] c = outline[(i + 1) % n];
+                double reach = Math.hypot(b[0] - q[0], b[1] - q[1]);
+                if (reach < 1e-4) {
+                    return normals.get(i);
+                }
+                double weight = (half(a, b, q) + half(b, c, q)) / reach;
+                for (int k = 0; k < 3; k++) {
+                    sum[k] += normals.get(i)[k] * weight;
+                }
+            }
+            double length = Math.sqrt(Sculpture.dot(sum, sum));
+            return length < 1e-6 ? face.normal() : Sculpture.scale(sum, 1 / length);
+        }
+
+        /** q から見た a と b のあいだの角の、半分の正接。 */
+        private static double half(double[] a, double[] b, double[] q) {
+            double ax = a[0] - q[0];
+            double ay = a[1] - q[1];
+            double bx = b[0] - q[0];
+            double by = b[1] - q[1];
+            double dot = ax * bx + ay * by;
+            double cross = Math.max(0, ax * by - ay * bx);
+            double length = Math.hypot(ax, ay) * Math.hypot(bx, by);
+            return cross < 1e-9 ? 0 : (length - dot) / cross;
         }
 
         double[] space(double[] local) {
@@ -211,8 +271,8 @@ final class SculptureBaker {
     void write(Path textures) throws IOException {
         List<Panel> all = new ArrayList<>();
         parts.forEach(part -> all.addAll(part.panels()));
-        int size = pack(all);
-        BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        int[] size = pack(all);
+        BufferedImage image = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_ARGB);
         for (Part part : parts) {
             IntStream.range(0, part.panels().size()).parallel()
                     .forEach(i -> paint(image, part, part.panels().get(i), i));
@@ -225,7 +285,7 @@ final class SculptureBaker {
             used += panel.width * panel.height;
         }
         System.out.printf(Locale.ROOT, "[%s] %d×%d（使用率 %d%%）、面 %d 枚%n", texture,
-                size, size, used * 100L / ((long) size * size), all.size());
+                size[0], size[1], used * 100L / ((long) size[0] * size[1]), all.size());
         for (Part part : parts) {
             Files.createDirectories(part.file().getParent());
             Files.writeString(part.file(), model(part, size), StandardCharsets.UTF_8);
@@ -234,11 +294,16 @@ final class SculptureBaker {
         }
     }
 
+    /** 絵の大きさの候補（横・縦）。小さい順に試す。 */
+    private static final int[][] SHEETS = {{128, 128}, {256, 256}, {512, 512}, {1024, 1024},
+            {2048, 2048}, {4096, 2048}, {4096, 4096}};
+
     /** 背の高い順に棚へ並べる。入らなければ1段大きい正方形でやり直す。 */
-    private static int pack(List<Panel> panels) {
+    private static int[] pack(List<Panel> panels) {
         List<Panel> ordered = new ArrayList<>(panels);
         ordered.sort((a, b) -> b.height != a.height ? b.height - a.height : b.width - a.width);
-        for (int size = 128; size <= 4096; size *= 2) {
+        for (int[] sheet : SHEETS) {
+            int size = sheet[0];
             int x = PADDING;
             int y = PADDING;
             int shelf = 0;
@@ -249,7 +314,7 @@ final class SculptureBaker {
                     y += shelf + PADDING;
                     shelf = 0;
                 }
-                if (y + panel.height + PADDING > size || panel.width + PADDING * 2 > size) {
+                if (y + panel.height + PADDING > sheet[1] || panel.width + PADDING * 2 > size) {
                     fits = false;
                     break;
                 }
@@ -259,13 +324,13 @@ final class SculptureBaker {
                 shelf = Math.max(shelf, panel.height);
             }
             if (fits) {
-                return size;
+                return sheet;
             }
         }
         throw new IllegalStateException("絵が大きくなりすぎる");
     }
 
-    private String model(Part part, int size) {
+    private String model(Part part, int[] size) {
         StringBuilder json = new StringBuilder();
         json.append("{\n  \"__comment\": \"").append(part.comment())
                 .append(" / 自動生成（core の ModelPack）\",\n");
@@ -278,13 +343,13 @@ final class SculptureBaker {
         return json.append(String.join(",\n", elements)).append("\n  ]\n}\n").toString();
     }
 
-    private static String element(Panel panel, double scale, int size) {
+    private static String element(Panel panel, double scale, int[] size) {
         double[] at = new double[3];
         for (int i = 0; i < 3; i++) {
             at[i] = 8 + panel.middle[i] / scale;
         }
-        double halfWidth = panel.width / 2.0 / DENSITY / scale;
-        double halfHeight = panel.height / 2.0 / DENSITY / scale;
+        double halfWidth = panel.width / 2.0 / panel.density / scale;
+        double halfHeight = panel.height / 2.0 / panel.density / scale;
         double[] from = {at[0] - halfWidth, at[1] - halfHeight, at[2]};
         double[] to = {at[0] + halfWidth, at[1] + halfHeight, at[2]};
         for (int i = 0; i < 3; i++) {
@@ -294,14 +359,15 @@ final class SculptureBaker {
             }
         }
         double[] turn = eulerZyx(panel.u, panel.v, panel.face.normal());
-        double k = 16.0 / size;
+        double k = 16.0 / size[0];
+        double h = 16.0 / size[1];
         String light = panel.face.finish().glows() ? ", \"light_emission\": 15" : "";
         return "    { \"from\": " + triple(from) + ", \"to\": " + triple(to)
                 + ", \"rotation\": { \"origin\": " + triple(at) + ", \"x\": " + number(turn[0])
                 + ", \"y\": " + number(turn[1]) + ", \"z\": " + number(turn[2]) + " }" + light
                 + ", \"faces\": { \"south\": { \"uv\": [" + number(panel.x * k) + ", "
-                + number(panel.y * k) + ", " + number((panel.x + panel.width) * k) + ", "
-                + number((panel.y + panel.height) * k) + "], \"texture\": \"#skin\" } } }";
+                + number(panel.y * h) + ", " + number((panel.x + panel.width) * k) + ", "
+                + number((panel.y + panel.height) * h) + "], \"texture\": \"#skin\" } } }";
     }
 
     /** 列が u・v・法線の回転を、Rz·Ry·Rx の角（度）へ分ける。モデルの要素の回転と同じ順序。 */
@@ -452,14 +518,14 @@ final class SculptureBaker {
     }
 
     private static double[][] shadow(Panel panel, List<Sculpture.Solid> solids) {
-        int columns = Math.max(2, panel.width * SHADOW_DENSITY / DENSITY + 1);
-        int rows = Math.max(2, panel.height * SHADOW_DENSITY / DENSITY + 1);
+        int columns = Math.max(2, panel.width * SHADOW_DENSITY / panel.density + 1);
+        int rows = Math.max(2, panel.height * SHADOW_DENSITY / panel.density + 1);
         double[][] map = new double[rows][columns];
         for (int row = 0; row < rows; row++) {
             for (int column = 0; column < columns; column++) {
                 double[] local = {
-                        ((double) column / (columns - 1) - 0.5) * panel.width / DENSITY,
-                        (0.5 - (double) row / (rows - 1)) * panel.height / DENSITY};
+                        ((double) column / (columns - 1) - 0.5) * panel.width / panel.density,
+                        (0.5 - (double) row / (rows - 1)) * panel.height / panel.density};
                 map[row][column] = openness(panel.space(clamp(panel, local)),
                         panel.face.normal(), panel.solid, solids, RAYS);
             }
@@ -508,18 +574,25 @@ final class SculptureBaker {
             for (int px = 0; px < panel.width; px++) {
                 double[] q = panel.local(px, py);
                 double inset = panel.inset(q);
-                if (inset < -0.75 / DENSITY) {
+                if (inset < (panel.face.normals() == null ? -0.75 : -1.05) / panel.density) {
                     continue;
                 }
-                double[] color = color(finish, panel, q, inset, cracks, seamShift, cellSeed);
+                boolean royal = finish.ordinal() >= Sculpture.Finish.OBSIDIAN.ordinal();
+                double[] color = royal ? Regalia.color(finish, part.shape().drawnAt(panel.space(q)),
+                        spun(panel, q), panel.edge(q, 0.13), inset)
+                        : color(finish, panel, q, inset, cracks, seamShift, cellSeed);
+                if (color == null) {
+                    continue;   // 布の穴
+                }
                 if (!finish.glows()) {
+                    double tone = royal ? shade(spun(panel, q)) / panel.drawn : panel.tone;
                     double open = sample(shadow, (px + 0.5) / panel.width,
                             (py + 0.5) / panel.height);
                     // 隙間は黒ではなく紫へ沈める（空の色が回り込む）
                     double dark = Math.pow(1 - open, 1.15);
-                    color[0] *= (1 - 0.86 * dark) * panel.tone;
-                    color[1] *= (1 - 0.88 * dark) * panel.tone;
-                    color[2] *= (1 - 0.78 * dark) * panel.tone;
+                    color[0] *= (1 - 0.86 * dark) * tone;
+                    color[1] *= (1 - 0.88 * dark) * tone;
+                    color[2] *= (1 - 0.78 * dark) * tone;
                 }
                 // 明るすぎる色は、色味を保ったまま上限へ収める
                 double peak = Math.max(color[0], Math.max(color[1], color[2]));
@@ -617,10 +690,15 @@ final class SculptureBaker {
         }
     }
 
+    /** 普段の姿勢での、その位置の法線。 */
+    private static double[] spun(Panel panel, double[] q) {
+        return Sculpture.apply(panel.world, panel.normalAt(q));
+    }
+
     /** ひび。面が十分に広いときだけ、折れ線を数本走らせる。 */
     private static List<double[]> cracks(Panel panel, Random random) {
         List<double[]> lines = new ArrayList<>();
-        double area = panel.width * panel.height / (double) (DENSITY * DENSITY);
+        double area = panel.width * panel.height / (double) (panel.density * panel.density);
         int count = area < 12 ? 0 : (int) Math.min(4, area / 60 + random.nextDouble() * 1.1);
         for (int i = 0; i < count; i++) {
             double[] corner = panel.outline[random.nextInt(panel.outline.length)];

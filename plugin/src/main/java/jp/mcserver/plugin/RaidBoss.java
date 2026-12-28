@@ -38,6 +38,9 @@ interface RaidBoss {
     boolean handleHit(UUID hitEntity, Player attacker, Location origin, boolean ranged,
                       Material weapon);
 
+    /** 種の識別子。ドロップ品の名前と許可証の相手に使う。 */
+    String speciesId();
+
     /** ドロップを受け取る資格のある者（§12.4）。生死は問わない。 */
     List<UUID> rewarded();
 

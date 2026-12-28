@@ -38,11 +38,34 @@ final class Sculpture {
         /** 浮遊剣の縁（半透明）。 */
         GHOST_EDGE,
         /** 盾を割る斧の縁。金色に光る。 */
-        GOLD;
+        GOLD,
+        /** 王の黒い甲冑。折れ目に金の細い縁が走り、ところどころ金のひびが入る。 */
+        OBSIDIAN,
+        /** 金の縁を持たない黒い鋼。指・棘・細い部品に使う。 */
+        STEEL,
+        /** 王の胸甲。中央の裂け目へ近づくほど、ひびが光る。 */
+        CUIRASS,
+        /** くすんだ金。王冠・茨・縁取り。 */
+        BRONZE,
+        /** 外套と長衣。黒に近い紫。 */
+        SHROUD,
+        /** 裂けて穴の開いた布。下へ行くほど穴が増える。 */
+        TATTER,
+        /** 王の肌。血の気が無く、片頬にひびが入る。模様は頭の中の位置で決まる。 */
+        SKIN,
+        /** 王の目。色の抜けた青。 */
+        EYEBALL,
+        /** 黒髪。 */
+        HAIR,
+        /** 胸と光輪の、金色の光。 */
+        AURUM,
+        /** 王笏の、青紫の光。 */
+        AMETHYST;
 
         boolean glows() {
             return this == EYE || this == EDGE || this == GHOST || this == GHOST_EDGE
-                    || this == GOLD;
+                    || this == GOLD || this == AMETHYST || this == AURUM
+                    || this == EYEBALL;
         }
 
         boolean translucent() {
@@ -51,7 +74,18 @@ final class Sculpture {
     }
 
     /** 凸な塊。面はそれぞれ外向きの法線を持つ。 */
-    record Solid(Finish finish, List<Face> faces, double[] center, double radius) {
+    record Solid(Finish finish, List<Face> faces, double[] center, double radius,
+                 List<Face> buried) {
+
+        /** 隣の塊とぴったり接していて、どこからも見えない面か。 */
+        boolean buried(Face face) {
+            for (Face other : buried) {
+                if (other == face) {
+                    return true;
+                }
+            }
+            return false;
+        }
 
         /** 点が塊の内側にあるか。{@code margin} だけ内側へ入っていることを求める。 */
         boolean contains(double[] p, double margin) {
@@ -64,11 +98,18 @@ final class Sculpture {
         }
     }
 
-    /** 平らな凸多角形。頂点は外から見て反時計回り。 */
-    record Face(Finish finish, double[] normal, double offset, List<double[]> corners) {
+    /**
+     * 平らな凸多角形。頂点は外から見て反時計回り。
+     *
+     * @param normals 頂点ごとの、曲面としての法線。滑らかな陰影に使う。平らな面なら null
+     */
+    record Face(Finish finish, double[] normal, double offset, List<double[]> corners,
+                List<double[]> normals) {
     }
 
     private final List<Solid> solids = new ArrayList<>();
+    /** 仕上げの幅・高さ・奥行きの倍率。模様は掛ける前の位置で描く。 */
+    private double[] build = {1, 1, 1};
     private double[] matrix = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
 
     List<Solid> solids() {
@@ -99,6 +140,19 @@ final class Sculpture {
         return this;
     }
 
+    /**
+     * 体つきを変える。全体を伸び縮みさせるが、模様は元の形の上に描いたものがそのまま付いてくる。
+     */
+    Sculpture built(double x, double y, double z, Runnable body) {
+        build = new double[] {x, y, z};
+        return scaled(x, y, z, body);
+    }
+
+    /** 模様を描くための、体つきを変える前の位置。 */
+    double[] drawnAt(double[] p) {
+        return new double[] {p[0] / build[0], p[1] / build[1], p[2] / build[2]};
+    }
+
     /** 左右を入れ替えた座標の中で作る。左用に書いた形を右へ写す。 */
     Sculpture mirrored(Runnable body) {
         double[] saved = matrix;
@@ -118,6 +172,18 @@ final class Sculpture {
 
     /** 点の集まりの凸包。 */
     Sculpture hull(Finish finish, double[]... points) {
+        add(finish, points, null, List.of());
+        return this;
+    }
+
+    /**
+     * 凸包を1つ足す。
+     *
+     * @param normals 点ごとの曲面の法線（無い点は null）。どの点も持たないなら null
+     * @param joints 隣の塊と共有する頂点の組。頂点がどれか1組に収まる面は、描かない面として印を付ける
+     */
+    private void add(Finish finish, double[][] points, double[][] normals,
+                     List<double[][]> joints) {
         List<double[]> placed = new ArrayList<>();
         for (double[] p : points) {
             double[] q = apply(matrix, p);
@@ -140,8 +206,201 @@ final class Sculpture {
         for (double[] p : placed) {
             radius = Math.max(radius, distance(center, p));
         }
-        solids.add(new Solid(finish, faces, center, radius));
+        List<Face> buried = new ArrayList<>();
+        for (double[][] joint : joints) {
+            List<double[]> shared = new ArrayList<>();
+            for (double[] p : joint) {
+                shared.add(apply(matrix, p));
+            }
+            for (Face face : faces) {
+                if (face.corners().stream().allMatch(corner -> shared.stream()
+                        .anyMatch(p -> distance(p, corner) < 2e-3))) {
+                    buried.add(face);
+                }
+            }
+        }
+        if (normals != null) {
+            double[] turn = matrix.clone();
+            turn[3] = 0;
+            turn[7] = 0;
+            turn[11] = 0;
+            faces.replaceAll(face -> smooth(face, points, normals, turn, buried));
+        }
+        if (faces.size() >= 4) {
+            solids.add(new Solid(finish, faces, center, radius, buried));
+        }
+    }
+
+    /** 面の頂点すべてに曲面の法線があれば、それを持たせる。 */
+    private Face smooth(Face face, double[][] points, double[][] normals, double[] turn,
+                        List<Face> buried) {
+        if (buried.contains(face)) {
+            return face;
+        }
+        List<double[]> found = new ArrayList<>();
+        for (double[] corner : face.corners()) {
+            double[] best = null;
+            for (int i = 0; i < points.length && best == null; i++) {
+                if (normals[i] != null && distance(apply(matrix, points[i]), corner) < 2e-3) {
+                    best = normalize(apply(turn, normals[i]));
+                }
+            }
+            if (best == null || dot(best, face.normal()) < 0.1) {
+                return face;
+            }
+            found.add(best);
+        }
+        return new Face(face.finish(), face.normal(), face.offset(), face.corners(), found);
+    }
+
+    // ------------------------------------------------------------------ 曲面と帯
+
+    /**
+     * 厚みのある曲面。格子の1マスを1つの塊にし、マスどうしの継ぎ目は描かない。
+     *
+     * @param grid   表面の点。{@code grid[下から][横]}。横×上の外積が表を向く
+     * @param thick  裏へ付ける厚み
+     * @param closed 横方向に一周して繋がるか
+     * @param back   裏面も見えるか
+     */
+    Sculpture shell(Finish finish, double[][][] grid, double thick, boolean closed, boolean back) {
+        int rows = grid.length;
+        int columns = grid[0].length;
+        double[][][] inner = new double[rows][columns][];
+        double[][][] normals = new double[rows][columns][];
+        for (int v = 0; v < rows; v++) {
+            for (int u = 0; u < columns; u++) {
+                double[] left = grid[v][closed ? (u + columns - 1) % columns : Math.max(0, u - 1)];
+                double[] right = grid[v][closed ? (u + 1) % columns
+                        : Math.min(columns - 1, u + 1)];
+                double[] normal = cross(subtract(right, left), subtract(
+                        grid[Math.min(rows - 1, v + 1)][u], grid[Math.max(0, v - 1)][u]));
+                double length = Math.sqrt(dot(normal, normal));
+                inner[v][u] = length < 1e-9 ? grid[v][u]
+                        : subtract(grid[v][u], scale(normal, thick / length));
+                normals[v][u] = length < 1e-9 ? null : scale(normal, 1 / length);
+            }
+        }
+        int cells = closed ? columns : columns - 1;
+        for (int v = 0; v + 1 < rows; v++) {
+            for (int u = 0; u < cells; u++) {
+                int w = (u + 1) % columns;
+                double[][] a = {grid[v][u], inner[v][u]};
+                double[][] b = {grid[v][w], inner[v][w]};
+                double[][] c = {grid[v + 1][w], inner[v + 1][w]};
+                double[][] d = {grid[v + 1][u], inner[v + 1][u]};
+                List<double[][]> joints = new ArrayList<>();
+                if (v > 0) {
+                    joints.add(new double[][] {a[0], a[1], b[0], b[1]});
+                }
+                if (v + 2 < rows) {
+                    joints.add(new double[][] {c[0], c[1], d[0], d[1]});
+                }
+                if (closed || u > 0) {
+                    joints.add(new double[][] {a[0], a[1], d[0], d[1]});
+                }
+                if (closed || u + 1 < cells) {
+                    joints.add(new double[][] {b[0], b[1], c[0], c[1]});
+                }
+                if (!back) {
+                    joints.add(new double[][] {a[1], b[1], c[1], d[1]});
+                }
+                add(finish, new double[][] {a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]},
+                        new double[][] {normals[v][u], null, normals[v][w], null,
+                                normals[v + 1][w], null, normals[v + 1][u], null}, joints);
+            }
+        }
         return this;
+    }
+
+    /**
+     * 断面を繋いだ帯。
+     *
+     * @param sections 断面ごとの頂点。どの断面も同じ数の点を持つ
+     * @param closed   終わりが始まりへ繋がるか
+     * @param floor    断面の最初と最後の点が作る面（土台に貼り付く側）を描かないか
+     */
+    Sculpture ribbon(Finish finish, double[][][] sections, boolean closed, boolean floor) {
+        return ribbon(finish, sections, null, closed, floor);
+    }
+
+    /** @param path 断面の中心。渡すと、管として滑らかな陰影を付ける */
+    private Sculpture ribbon(Finish finish, double[][][] sections, double[][] path, boolean closed,
+                             boolean floor) {
+        int count = closed ? sections.length : sections.length - 1;
+        for (int i = 0; i < count; i++) {
+            double[][] a = sections[i];
+            double[][] b = sections[(i + 1) % sections.length];
+            double[][] all = new double[a.length + b.length][];
+            System.arraycopy(a, 0, all, 0, a.length);
+            System.arraycopy(b, 0, all, a.length, b.length);
+            List<double[][]> joints = new ArrayList<>();
+            if (closed || i > 0) {
+                joints.add(a);
+            }
+            if (closed || i + 1 < count) {
+                joints.add(b);
+            }
+            if (floor) {
+                joints.add(new double[][] {a[0], a[a.length - 1], b[0], b[b.length - 1]});
+            }
+            double[][] normals = null;
+            if (path != null) {
+                normals = new double[all.length][];
+                for (int k = 0; k < all.length; k++) {
+                    double[] out = subtract(all[k], path[k < a.length ? i : (i + 1) % path.length]);
+                    normals[k] = dot(out, out) < 1e-5
+                            ? subtract(a[k % a.length], path[i]) : out;
+                }
+            }
+            add(finish, all, normals, joints);
+        }
+        return this;
+    }
+
+    /** 折れ線に沿う管。半径は節ごとに決める。 */
+    Sculpture tube(Finish finish, int sides, double[] radii, double[]... path) {
+        return ribbon(finish, rings(sides, radii, path, false), path, false, false);
+    }
+
+    /** 閉じた輪になる管。 */
+    Sculpture loop(Finish finish, int sides, double radius, double[]... path) {
+        double[] radii = new double[path.length];
+        java.util.Arrays.fill(radii, radius);
+        return ribbon(finish, rings(sides, radii, path, true), path, true, false);
+    }
+
+    private static double[][][] rings(int sides, double[] radii, double[][] path, boolean closed) {
+        int n = path.length;
+        double[][][] sections = new double[n][sides][];
+        double[] guide = null;
+        for (int i = 0; i < n; i++) {
+            double[] ahead = path[closed ? (i + 1) % n : Math.min(n - 1, i + 1)];
+            double[] behind = path[closed ? (i + n - 1) % n : Math.max(0, i - 1)];
+            double[] axis = normalize(subtract(ahead, behind));
+            if (guide == null) {
+                guide = Math.abs(axis[1]) > 0.9 ? p(0, 0, 1) : p(0, 1, 0);
+                if (closed) {
+                    // 輪は、輪の面の法線を基準にすると捩れない
+                    guide = normalize(cross(subtract(path[1], path[0]),
+                            subtract(path[n / 2], path[0])));
+                }
+            }
+            double[] side = normalize(subtract(guide, scale(axis, dot(guide, axis))));
+            if (!closed) {
+                guide = side;
+            }
+            double[] other = cross(axis, side);
+            for (int k = 0; k < sides; k++) {
+                double angle = Math.PI * 2 * (k + 0.5) / sides;
+                double r = Math.max(radii[i], 1e-3);
+                sections[i][k] = p(
+                        path[i][0] + (side[0] * Math.cos(angle) + other[0] * Math.sin(angle)) * r,
+                        path[i][1] + (side[1] * Math.cos(angle) + other[1] * Math.sin(angle)) * r,
+                        path[i][2] + (side[2] * Math.cos(angle) + other[2] * Math.sin(angle)) * r);
+            }
+        }
+        return sections;
     }
 
     /** 直方体。 */
@@ -294,7 +553,7 @@ final class Sculpture {
         on.sort((a, b) -> Double.compare(
                 Math.atan2(dot(subtract(a, origin), v), dot(subtract(a, origin), u)),
                 Math.atan2(dot(subtract(b, origin), v), dot(subtract(b, origin), u))));
-        faces.add(new Face(finish, normal, offset, on));
+        faces.add(new Face(finish, normal, offset, on, null));
     }
 
     /** 面の中で上に当たる向き。石目を水平に揃えるため、できるだけ +Y に寄せる。 */

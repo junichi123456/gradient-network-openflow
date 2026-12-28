@@ -90,7 +90,8 @@ final class DuelRig {
         this.style = style;
         this.body = rig.root().name();
         this.horse = rig.partNames().contains("馬胴");
-        this.weapon = rig.partNames().contains("槍") ? "槍" : "剣";
+        this.weapon = List.of("槍", "王笏", "剣").stream().filter(rig.partNames()::contains)
+                .findFirst().orElseThrow();
         this.upperArm = -at("右前腕").y();
         this.arm = upperArm - at(weapon).y();
         this.leg = horse ? 1.5 : at(body).y() + at("右足").y();

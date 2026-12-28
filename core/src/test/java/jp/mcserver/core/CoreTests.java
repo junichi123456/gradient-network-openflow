@@ -3600,6 +3600,7 @@ public final class CoreTests {
     private static void sculptedRig() {
         section("彫刻モデルの骨格と動き");
         jp.mcserver.core.raid.DuelPortTests.run(CoreTests::check);
+        jp.mcserver.core.raid.MadKingTests.run(CoreTests::check);
         var guard = jp.mcserver.core.raid.HollowGuardDefinition.boss();
 
         KnightDefinition.useAuthoredModels(true);

@@ -26,7 +26,7 @@ $PaperName = "paper-26.3-278.jar"
 $PaperHash = "4f241ca112ac83c862ef6ccb06fa9b6f89a2e65a3ca20d0d3e0ab90815683a80"
 $PaperUrl = "https://fill-data.papermc.io/v1/objects/$PaperHash/$PaperName"
 $JavaMajor = 25
-$Version = "0.2.0"
+$Version = "0.3.0"
 $PackName = "raid-dev"
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 
@@ -272,5 +272,5 @@ Write-Host "導入が終わりました（v$Version）。" -ForegroundColor Gree
 Write-Host "  1. $server\start.bat をダブルクリックし、Done と出るまで待つ"
 Write-Host "  2. MultiMC で 26.3 を起動し、マルチプレイで localhost へ接続する"
 Write-Host "  3. 初めてなら、サーバーの画面で op <自分の名前> と入力する"
-Write-Host "  4. ゲーム内で /raid model authored → /raid spawn（衛士は /raid spawn hollow）"
+Write-Host "  4. ゲーム内で /raid model authored → /raid spawn（衛士は /raid spawn hollow、狂王は /raid spawn king）"
 exit 0

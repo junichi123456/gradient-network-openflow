@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 import jp.mcserver.core.raid.HollowGuardDefinition;
 import jp.mcserver.core.raid.KnightDefinition;
+import jp.mcserver.core.raid.MadKingDefinition;
 import jp.mcserver.core.raid.RaidDrop;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -35,7 +36,7 @@ import org.bukkit.projectiles.ProjectileSource;
  *
  * <p>コマンド
  * <ul>
- *   <li>{@code /raid spawn} — 足元に騎士型を召喚する</li>
+ *   <li>{@code /raid spawn [knight|hollow|king]} — 足元に召喚する（省略すると騎士型）</li>
  *   <li>{@code /raid despawn} — 召喚した個体をすべて除去する</li>
  *   <li>{@code /raid info} — 状態を表示する</li>
  *   <li>{@code /raid god} — 自分の体力を減らさない（検証用の切り替え）</li>
@@ -46,6 +47,9 @@ import org.bukkit.projectiles.ProjectileSource;
 public final class RaidPlugin extends JavaPlugin implements Listener {
 
     private final List<RaidBoss> active = new ArrayList<>();
+
+    /** 狂王が戦場に置くブロックの台帳。 */
+    private final FieldBlocks fieldBlocks = new FieldBlocks(this);
 
     /**
      * 飛び道具の発射地点（§12.6）。
@@ -109,6 +113,9 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(host, this);
         // レイド専用次元の保護（設置・破壊・PvP の禁止）
         getServer().getPluginManager().registerEvents(RaidArena.guard(), this);
+        // 狂王が置いた城壁と高台。前回の異常終了で残っていれば片付ける
+        getServer().getPluginManager().registerEvents(fieldBlocks, this);
+        fieldBlocks.recover();
         host.start();
         // 地下鉄インフラ（rail_infra_spec.md）。レイドとは独立な別系統
         rail.enable();
@@ -137,6 +144,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         host.stop();
         // 表示エンティティを残さない（§12.6 の死活管理）
         despawnAll();
+        fieldBlocks.restoreAll();
         if (worldCouncil != null) {
             worldCouncil.disable();
         }
@@ -161,6 +169,22 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
             case "spawn" -> {
                 String species = args.length > 1 ? args[1] : "knight";
                 switch (species) {
+                    case "king" -> {
+                        // 地形を作り変えるため、会場では床の真ん中に合わせる
+                        Location at = RaidArena.isArena(player.getLocation())
+                                ? RaidArena.center(player.getWorld()) : player.getLocation();
+                        MadKingBoss boss = new MadKingBoss(this, at);
+                        boss.spawn();
+                        active.add(boss);
+                        player.sendMessage("[v" + getPluginMeta().getVersion()
+                                + "] 覇権の狂王を召喚しました（参加人数 "
+                                + boss.participants() + " / 体力 " + boss.maxHealth()
+                                + "）。体力70%と35%で戦場が作り変わります");
+                        if (!RaidArena.isArena(player.getLocation())) {
+                            player.sendMessage("§7半径30の平らな場所か、会場（/raid warp）で戦ってください。"
+                                    + "城壁と高台は終わると元に戻ります");
+                        }
+                    }
                     case "hollow" -> {
                         HollowGuardBoss boss = new HollowGuardBoss(this, player.getLocation());
                         boss.spawn();
@@ -234,7 +258,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                         player.sendMessage("いまの見た目: "
                                 + (KnightDefinition.authoredModels()
                                         ? "描いたモデル" : "バニラの素材")
-                                + "（騎士型・虚刃の衛士とも共通）");
+                                + "（全個体で共通）");
                         player.sendMessage("§7/raid model authored"
                                 + " … リソースパックで描いたモデルを使う");
                         player.sendMessage("§7/raid model vanilla"
@@ -262,7 +286,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
     }
 
     /**
-     * 見た目の方式を切り替える。騎士型・虚刃の衛士とも1つのスイッチで揃える。
+     * 見た目の方式を切り替える。全個体を1つのスイッチで揃える。
      *
      * <p>骨格は個体を作るときに組むため、<b>出し直さないと反映されない</b>。
      * 塗り直した絵を見るための道具なので、出ている個体はその場で作り直す。
@@ -275,18 +299,22 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         }
         KnightDefinition.useAuthoredModels(authored);
         HollowGuardDefinition.useAuthoredModels(authored);
+        MadKingDefinition.useAuthoredModels(authored);
         int reborn = 0;
         List<Location> knightPlaces = new ArrayList<>();
         List<Location> hollowPlaces = new ArrayList<>();
+        List<Location> kingPlaces = new ArrayList<>();
         for (RaidBoss boss : active) {
             if (boss instanceof KnightBoss knight) {
                 knightPlaces.add(knight.location());
             } else if (boss instanceof HollowGuardBoss hollowGuard) {
                 hollowPlaces.add(hollowGuard.location());
+            } else if (boss instanceof MadKingBoss king) {
+                kingPlaces.add(king.stageCenter());
             }
         }
         active.removeIf(boss -> {
-            if (boss instanceof KnightBoss || boss instanceof HollowGuardBoss) {
+            if (boss instanceof RaidBossBase) {
                 boss.despawn();
                 return true;
             }
@@ -300,6 +328,12 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         }
         for (Location place : hollowPlaces) {
             HollowGuardBoss boss = new HollowGuardBoss(this, place);
+            boss.spawn();
+            active.add(boss);
+            reborn++;
+        }
+        for (Location place : kingPlaces) {
+            MadKingBoss boss = new MadKingBoss(this, place);
             boss.spawn();
             active.add(boss);
             reborn++;
@@ -353,8 +387,8 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                 continue;
             }
             List<String> got = new ArrayList<>();
-            for (var grant : RaidDrop.roll(random)) {
-                RaidLoot.give(player, RaidLoot.build(grant, this));
+            for (var grant : RaidDrop.roll(random, boss.speciesId())) {
+                RaidLoot.give(player, RaidLoot.build(grant, boss.speciesId(), this));
                 got.add(grant.displayName()
                         + (grant.amount() > 1 ? " ×" + grant.amount() : ""));
             }
@@ -383,6 +417,11 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                 return;
             }
         }
+    }
+
+    /** 狂王が置くブロックの台帳。 */
+    FieldBlocks fieldBlocks() {
+        return fieldBlocks;
     }
 
     /**

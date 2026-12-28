@@ -26,12 +26,15 @@ public final class DuelPortTests {
         Map<RaidSpecies, Double> bosses = new LinkedHashMap<>();
         KnightDefinition.useAuthoredModels(true);
         HollowGuardDefinition.useAuthoredModels(true);
+        MadKingDefinition.useAuthoredModels(true);
         try {
             bosses.put(KnightDefinition.boss(), KnightDefinition.WEAPON_REACH);
             bosses.put(HollowGuardDefinition.boss(), HollowGuardDefinition.WEAPON_REACH);
+            bosses.put(MadKingDefinition.boss(), MadKingDefinition.WEAPON_REACH);
         } finally {
             KnightDefinition.useAuthoredModels(false);
             HollowGuardDefinition.useAuthoredModels(false);
+            MadKingDefinition.useAuthoredModels(false);
         }
         telegraphs(check, bosses.keySet());
         hits(check, bosses);

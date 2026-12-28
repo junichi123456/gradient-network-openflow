@@ -23,10 +23,12 @@ public final class PoseDump {
     public static void main(String[] args) throws IOException {
         KnightDefinition.useAuthoredModels(true);
         HollowGuardDefinition.useAuthoredModels(true);
+        MadKingDefinition.useAuthoredModels(true);
         List<String> poses = new ArrayList<>();
         for (int i = 1; i + 3 < args.length; i += 4) {
             RaidSpecies boss = args[i].equals("knight")
-                    ? KnightDefinition.boss() : HollowGuardDefinition.boss();
+                    ? KnightDefinition.boss() : args[i].equals("king")
+                    ? MadKingDefinition.boss() : HollowGuardDefinition.boss();
             var phase = boss.phases().get(Integer.parseInt(args[i + 1]) - 1);
             Rig rig = phase.rig().orElseThrow();
             int tick = Integer.parseInt(args[i + 3]);
@@ -37,6 +39,8 @@ public final class PoseDump {
                         phase.behavior().idleAnimation().orElseThrow(), tick);
                 case "walk" -> Skeleton.placements(rig,
                         phase.behavior().walkAnimation().orElseThrow(), tick);
+                case "遷都" -> Skeleton.placements(rig,
+                        MadKingDefinition.relocation().animation(), tick);
                 default -> Skeleton.placements(rig, phase.motion(motion).animation(), tick);
             };
             List<String> parts = new ArrayList<>();

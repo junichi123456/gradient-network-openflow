@@ -18,7 +18,10 @@ final class DuelPose {
                 + "lx 0.1 ly 0.95 lz -0.6 rx -0.3 kx 0.32", 0.42),
         /** 幻影剣の騎士。 */
         SWORD(1.95, "hx 0 hy 0.97 lean 7 tw 36 gx 0.22 gy 0.98 gz 0.58 wa -20 wz 6 "
-                + "lx 0.05 ly 0.92 lz -0.62 rx -0.34 kx 0.36", 0.16);
+                + "lx 0.05 ly 0.92 lz -0.62 rx -0.34 kx 0.36", 0.16),
+        /** 覇権の狂王（`raid_species.md` §3）。王笏を杖のように立て、背筋を伸ばして立つ。原作には無い。 */
+        SCEPTRE(1.95, "hx 0 hy 1.05 lean 0 tw 12 gx 0.30 gy 1.12 gz 0.66 wa 85 wz 5 "
+                + "lx 0.16 ly 0.98 lz -0.60 rx -0.10 kx 0.16", 0.30);
 
         /** 握りから切っ先までの長さ（原作の体格での値）。 */
         final double length;
