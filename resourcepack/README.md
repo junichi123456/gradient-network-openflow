@@ -26,7 +26,7 @@ Copy-Item -Recurse -Force E:\raid-dev\resourcepack E:\raid-test-pack
 > | MultiMC / Prism | `<インスタンス>\.minecraft\resourcepacks` |
 >
 > このプロジェクトの検証環境は MultiMC であり、実際の場所は
-> `C:\Users\junem\AppData\Roaming\.minecraft\mods\MultiMC\instances\1.21.4\.minecraft\resourcepacks` である。
+> `C:\Users\junem\AppData\Roaming\.minecraft\mods\MultiMC\instances\26.3\.minecraft\resourcepacks` である。
 
 > **Minecraft はシンボリックリンクのパックを既定で拒否する。** 1.20 以降のセキュリティ機能で、
 > リンク先が許可リストに無いパックは**一覧に出ない**（エラーも出ない）。
@@ -41,8 +41,7 @@ Copy-Item -Recurse -Force E:\raid-dev\resourcepack E:\raid-test-pack
 powershell -ExecutionPolicy Bypass -File E:\raid-dev\resourcepack\sync-pack.ps1
 ```
 
-置き場所が違うときは `-Packs` で渡す。**26.3 のインスタンスのフォルダを指すこと。**
-既定値は、検証を始めたころの `instances\1.21.4` のままである。
+置き場所が違うときは `-Packs` で渡す。既定値は 26.3 のインスタンスである。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File E:\raid-dev\resourcepack\sync-pack.ps1 -Packs "<26.3のインスタンス>\.minecraft\resourcepacks"

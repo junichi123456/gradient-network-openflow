@@ -13,7 +13,7 @@
 # PowerShell 5.1 が ANSI として読み、日本語のコメントが化けて構文が壊れる。
 
 param(
-    [string]$Packs = "C:\Users\junem\AppData\Roaming\.minecraft\mods\MultiMC\instances\1.21.4\.minecraft\resourcepacks"
+    [string]$Packs = "C:\Users\junem\AppData\Roaming\.minecraft\mods\MultiMC\instances\26.3\.minecraft\resourcepacks"
 )
 $dest = Join-Path $packs "raid-dev"
 

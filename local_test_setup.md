@@ -8,6 +8,27 @@
 
 ---
 
+## 0. まとめて導入する（いちばん簡単）
+
+ビルド済みの一式（`raid-local-setup.zip`）を使うと、§1〜§4 の作業は要らない。必要なのは **Java 25** だけである。
+
+1. ZIP を右クリック →「すべて展開」
+2. 展開した中の `install.bat` をダブルクリックする
+3. `E:\マルチサーバーテスト用\server\start.bat` で起動し、26.3 のクライアントから `localhost` へ接続する
+
+| 入る場所 | 中身 |
+|---|---|
+| `E:\マルチサーバーテスト用\server` | Paper 26.3・プラグイン・ワールド・`start.bat` |
+| `E:\マルチサーバーテスト用\resourcepack` | リソースパックの控え |
+| `E:\マルチサーバーテスト用\source` | ソースと設計書 |
+| 26.3 インスタンスの `resourcepacks\raid-dev` | リソースパック（有効化まで行う） |
+
+- 前の検証用サーバー（`E:\raid-test`）があれば、ワールドと設定をコピーして引き継ぐか選べる。元のフォルダは変わらない
+- もう一度実行すると**更新**になる。ワールドと設定は消えない
+- 一式は `installer/make-bundle.sh` で作る
+
+---
+
 > **置き場所は自由。** 以下は `E:\raid-dev`（ソース）と `E:\raid-test`（サーバー）を例にする。別のドライブに置く場合は読み替えてよい（例: `C:\raid-dev`、`C:\raid-test`）。**ワールドの書き込みが多いため、サーバー本体は SSD 上に置く。**
 
 ## 手順の全体像
@@ -104,13 +125,13 @@ git pull
 `E:\raid-dev\plugin\build.gradle` をメモ帳で開き、次の行のバージョンを**立てるサーバーのバージョン**に合わせる。**既定は 1.26.3**（最新版に追従。地下鉄インフラの駅舎ブロック17種のうち2種は1.26.2で追加されたもので、`rail_infra_spec.md` §6 のとおり以降のバージョンにも引き継がれている）。
 
 ```gradle
-compileOnly 'io.papermc.paper:paper-api:26.3.build.9-alpha'
+compileOnly 'io.papermc.paper:paper-api:26.3.build.278-stable'
 ```
 
 > **1.26.3 からバージョン文字列の形式が変わっている。** 旧来の「1.26.3-R0.1-SNAPSHOT」形式では
 > `repo.papermc.io` に該当バージョンが見つからない。実機で `repo.papermc.io` の
-> `paper-api` ディレクトリを直接開いて確認したところ、「26.3.build.9-alpha」という
-> 別形式（先頭の「1.」が無く、末尾は「-alpha」）になっていた。ビルド番号（`build.9`）は
+> `paper-api` ディレクトリを直接開いて確認したところ、「26.3.build.9-alpha」（現在は「26.3.build.278-stable」）という
+> 別形式（先頭の「1.」が無く、末尾は「-alpha」）になっていた。ビルド番号は
 > 今後の再ビルドで進む可能性があるため、上記の指定でビルドが失敗する場合は
 > https://repo.papermc.io/repository/maven-public/io/papermc/paper/paper-api/ を
 > ブラウザで開いて最新のディレクトリ名を確認し、ここを合わせ直すこと。
