@@ -366,17 +366,17 @@ public final class DuelPortTests {
                 continue;
             }
             double next = Facing.follow(yaw, heading, before == null ? heading : before,
-                    15, 2, 0.3);
+                    30, 2, 0.6);
             fastest = Math.max(fastest, Math.abs(Facing.normalize(next - yaw)));
             yaw = next;
             before = heading;
-            if (tick > entryTicks + 30) {
+            if (tick > entryTicks + 12) {
                 worst = Math.max(worst, Math.abs(Facing.normalize(heading - yaw)));
             }
         }
         check.accept(String.format("回旋に乗ったあとは進行方向を向き続ける（ずれは最大 %.1f度）",
                 worst), worst < 1);
-        check.accept("回旋中の向き直りは1回の更新で15度を超えない", fastest <= 15 + 1e-9);
+        check.accept("回旋中の向き直りは1回の更新で30度を超えない", fastest <= 30 + 1e-9);
         // 傾きは旋回の内側へ。進行方向を向くと、中心は右（−X）にある
         var phase = KnightDefinition.boss().phases().get(1);
         double head = Skeleton.placements(phase.rig().orElseThrow(),
@@ -384,6 +384,15 @@ public final class DuelPortTests {
                 .filter(placed -> placed.part().equals("頭")).findFirst().orElseThrow()
                 .translation().x();
         check.accept("回旋中は旋回の内側へ体を傾ける", head < -0.5);
+        var pose = worlds(phase.rig().orElseThrow(),
+                sample(phase.motion("回旋突進").animation(), 150));
+        double widest = 0;
+        for (String part : List.of("馬胴", "人胴", "頭")) {
+            Vec3 front = pose.get(part).axis(2);
+            widest = Math.max(widest, Math.abs(Facing.of(front.x(), front.z())));
+        }
+        check.accept(String.format("回旋中は馬の体も胸も頭も前を向く（ずれは最大 %.0f度）", widest),
+                widest < 8);
     }
 
     // ------------------------------------------------------------ 補助

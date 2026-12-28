@@ -1,5 +1,5 @@
 name: RaidPlugin
-version: 0.1.0
+version: 0.2.0
 main: jp.mcserver.plugin.RaidPlugin
 api-version: '1.26'
 description: レイド個体の検証（§12）と村人の取引テーブル（§3.2）、地下鉄インフラ（rail_infra_spec.md）、世界協議（world_council_spec.md）、競馬専用ワールド（§27、試験実装）

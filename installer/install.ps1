@@ -26,6 +26,7 @@ $PaperName = "paper-26.3-278.jar"
 $PaperHash = "4f241ca112ac83c862ef6ccb06fa9b6f89a2e65a3ca20d0d3e0ab90815683a80"
 $PaperUrl = "https://fill-data.papermc.io/v1/objects/$PaperHash/$PaperName"
 $JavaMajor = 25
+$Version = "0.2.0"
 $PackName = "raid-dev"
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 
@@ -115,6 +116,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $bundle "raid-plugin.jar"))) {
     Stop-Install "files フォルダが見つかりません。ZIP を右クリックして「すべて展開」してから、展開先の install.bat を実行してください。"
 }
 
+Write-Host "レイド検証サーバー v$Version を入れます"
 Step "1/6 置き場所と Java を確かめる"
 $parent = Split-Path -Parent $Root
 if (-not (Test-Path -LiteralPath $parent)) { Stop-Install "$parent が見つかりません。ドライブがつながっているか確かめてください。" }
@@ -193,14 +195,26 @@ if ($current -eq $PaperHash) {
 Step "4/6 プラグインと起動ファイルを入れる"
 $plugins = Join-Path $server "plugins"
 [void][System.IO.Directory]::CreateDirectory($plugins)
-Copy-Item -LiteralPath (Join-Path $bundle "raid-plugin.jar") -Destination (Join-Path $plugins "raid-plugin.jar") -Force
+$plugin = Join-Path $plugins "raid-plugin.jar"
+$bundled = Join-Path $bundle "raid-plugin.jar"
+# 別名で古いものが残っていると、どちらが動くか分からなくなる。消さずに拡張子を変えて止める
+foreach ($old in @(Get-ChildItem -LiteralPath $plugins -Filter "raid-plugin*.jar")) {
+    if ($old.Name -ne "raid-plugin.jar") {
+        Move-Item -LiteralPath $old.FullName -Destination "$($old.FullName).old" -Force
+        Note "古いプラグインを無効にしました: $($old.Name)"
+    }
+}
+Copy-Item -LiteralPath $bundled -Destination $plugin -Force
+if ((Get-FileHash -LiteralPath $plugin).Hash -ne (Get-FileHash -LiteralPath $bundled).Hash) {
+    Stop-Install "プラグインを置き換えられませんでした: $plugin"
+}
 [System.IO.File]::WriteAllLines((Join-Path $server "start.bat"), [string[]]@(
     "@echo off",
     'cd /d "%~dp0"',
     ('"' + $java + '" -Xms2G -Xmx4G -jar paper.jar nogui'),
     "pause"
 ), [System.Text.Encoding]::Default)
-Done "入れました: $plugins"
+Done "入れました: v$Version → $plugin"
 
 $eula = Join-Path $server "eula.txt"
 $agreed = (Test-Path -LiteralPath $eula) -and ([System.IO.File]::ReadAllText($eula) -match '(?m)^\s*eula\s*=\s*true')
@@ -254,7 +268,7 @@ Update-Folder (Join-Path $bundle "source") (Join-Path $Root "source")
 Done "入れました: $(Join-Path $Root 'source')"
 
 Write-Host ""
-Write-Host "導入が終わりました。" -ForegroundColor Green
+Write-Host "導入が終わりました（v$Version）。" -ForegroundColor Green
 Write-Host "  1. $server\start.bat をダブルクリックし、Done と出るまで待つ"
 Write-Host "  2. MultiMC で 26.3 を起動し、マルチプレイで localhost へ接続する"
 Write-Host "  3. 初めてなら、サーバーの画面で op <自分の名前> と入力する"

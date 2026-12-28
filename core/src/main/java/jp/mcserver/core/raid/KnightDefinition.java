@@ -629,7 +629,8 @@ public final class KnightDefinition {
         int duration = charge.endTick();
         DuelMove lance = DuelMove.LANCE_SSPECIAL;
         DuelScript script = script()
-                .to(12, DuelPose.gait(DuelPose.Style.LANCE, 0), DuelMove.Ease.SMOOTH)
+                .to(12, DuelPose.gait(DuelPose.Style.LANCE, 0).with(ORBIT_CARRY),
+                        DuelMove.Ease.SMOOTH)
                 .hold(orbit.ticks() - 12)
                 .ready(orbit.ticks(), lance.at(lance.windupFrame()))
                 .to(orbit.ticks() + 4, lance.at(lance.followFrame()), DuelMove.Ease.SMOOTH)
@@ -729,6 +730,12 @@ public final class KnightDefinition {
 
     /** 2回転に使う時間（tick）。1tickで120度を超えない長さである。 */
     static final int SPIN_TICKS = 9;
+
+    /**
+     * 回旋で走るときの上半身。原作の走りは胸を右へひねるが、右は旋回の中心（相手のいる側）であり、
+     * 相手を見ながら横走りしているように見えるため、まっすぐ前へ向ける。
+     */
+    private static final String ORBIT_CARRY = "tw 0";
 
     /** 天貫を使う距離（ブロック）。プレイヤーの剣が届く間合いである。 */
     static final double SKY_PIERCE_RANGE = 3.0;

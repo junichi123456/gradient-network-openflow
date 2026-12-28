@@ -92,7 +92,7 @@ abstract class RaidBossBase implements RaidBoss {
     /** 減速中でも歩みが遅くなりすぎて終わらない、という事態を防ぐ下限（度/更新）。 */
     private static final double TURN_MIN_STEP_DEGREES = 2.0;
 
-    /** 回旋から突進へ切り返すときの、1回の姿勢更新で回れる角度（度）と寄せる割合。 */
+    /** 回旋の走り出しと、回旋から突進へ切り返すときの、1回の姿勢更新で回れる角度（度）と寄せる割合。 */
     private static final double CUT_TURN_DEGREES = 30.0;
     private static final double CUT_TURN_RATIO = 0.6;
 
@@ -1356,8 +1356,8 @@ abstract class RaidBossBase implements RaidBoss {
         if (travelYaw != null) {
             double before = facedTravelYaw == null ? travelYaw : facedTravelYaw;
             facedTravelYaw = travelYaw;
-            bodyYaw = Facing.follow(bodyYaw, travelYaw, before, tuning.maxTurnDegrees(),
-                    TURN_MIN_STEP_DEGREES, TURN_DECELERATION_RATIO);
+            bodyYaw = Facing.follow(bodyYaw, travelYaw, before, CUT_TURN_DEGREES,
+                    TURN_MIN_STEP_DEGREES, CUT_TURN_RATIO);
             return bodyYaw;
         }
         if (state == State.MOTION && motion.orbit().isPresent()) {
