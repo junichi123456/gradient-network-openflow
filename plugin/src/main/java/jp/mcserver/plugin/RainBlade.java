@@ -114,7 +114,7 @@ final class RainBlade implements FloatingBlade {
 
     private void land() {
         landed = true;
-        display.placeFlying(position);
+        display.placeEmbedded(position);
         boss.shockwaveAt(position.clone().add(0, SwordRain.EMBED_DEPTH, 0),
                 SwordRain.SHOCKWAVE_RADIUS, SwordRain.SHOCKWAVE_HEIGHT, SwordRain.SHOCKWAVE_DAMAGE);
     }

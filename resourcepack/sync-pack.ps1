@@ -5,12 +5,16 @@
 #
 #   powershell -ExecutionPolicy Bypass -File E:\raid-dev\resourcepack\sync-pack.ps1
 #
-# 置き場所が違う環境では $packs を書き換える。
+# 置き場所が違うときは -Packs で渡す。26.3 のインスタンスのフォルダを指すこと。
+#
+#   ... -File E:\raid-dev\resourcepack\sync-pack.ps1 -Packs "<インスタンス>\.minecraft\resourcepacks"
 #
 # 注意: このファイルは UTF-8 (BOM 付き) で保存すること。BOM が無いと Windows
 # PowerShell 5.1 が ANSI として読み、日本語のコメントが化けて構文が壊れる。
 
-$packs = "C:\Users\junem\AppData\Roaming\.minecraft\mods\MultiMC\instances\1.21.4\.minecraft\resourcepacks"
+param(
+    [string]$Packs = "C:\Users\junem\AppData\Roaming\.minecraft\mods\MultiMC\instances\1.21.4\.minecraft\resourcepacks"
+)
 $dest = Join-Path $packs "raid-dev"
 
 if (-not (Test-Path $packs)) {
@@ -29,7 +33,7 @@ if (Test-Path $dest) {
 }
 
 # /MIR で余分なファイルも消し、完全な写しにする
-# templates は塗り絵の原本であり、パックの中身ではないため配らない
+# templates は以前の塗り絵の原本であり、パックの中身ではないため配らない
 robocopy $PSScriptRoot $dest /MIR /NFL /NDL /NJH /NJS /XF sync-pack.ps1 /XD templates | Out-Null
 
 if (Test-Path (Join-Path $dest "pack.mcmeta")) {

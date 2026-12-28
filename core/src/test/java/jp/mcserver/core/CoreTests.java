@@ -61,7 +61,6 @@ import jp.mcserver.core.raid.RaidSpecies;
 import jp.mcserver.core.raid.Rig;
 import jp.mcserver.core.raid.ShieldGuard;
 import jp.mcserver.core.raid.Skeleton;
-import jp.mcserver.core.raid.SkinNet;
 import jp.mcserver.core.raid.Stage;
 import jp.mcserver.core.raid.TrackingDelay;
 import jp.mcserver.core.raid.Transform;
@@ -2228,8 +2227,8 @@ public final class CoreTests {
 
         var rig = KnightDefinition.knightRig();
         check("高さ3.5・幅1.6", rig.heightBlocks() == 3.5 && rig.hitboxWidth() == 1.6);
-        check("部位は13（胴・頭・角2・頭飾り・肩2・両腕・両足・槍・穂先）",
-                rig.partCount() == 13);
+        check("部位は19（胴・頭・角2・頭飾り・肩2・両腕と前腕・両足とすね・槍・穂先・外套2枚）",
+                rig.partCount() == 19);
         check("槍は被弾しない",
                 !rig.part("槍").damageable() && rig.damageablePartCount() == 8);
         check("角・頭飾り・穂先は見た目だけで当たり判定を持たない",
@@ -2243,10 +2242,15 @@ public final class CoreTests {
         // 判定の太さは意図して通している（§12.6）。判定は分割後の長辺を一辺とする立方体で、
         // 腕は 1.10 角になる。プレイヤーが殴る先が太くなるだけで、個体の攻撃が届く範囲には
         // 効かない。直すには分割を増やすことになり、毎tickの追従が増える
-        check("腕は分割しない。判定は見た目より太くなるが直さない",
+        check("腕の判定は分割しない。判定は見た目より太くなるが直さない",
                 rig.part("右腕").hitboxSegments() == 1
-                        && rig.part("右腕").appearance().scale().x() == 0.40
-                        && rig.part("右腕").appearance().scale().y() == 1.10);
+                        && rig.part("右腕").hitLook().scale().x() == 0.40
+                        && rig.part("右腕").hitLook().scale().y() == 1.10);
+        check("肘と膝で曲がる。見た目は上下に分かれ、判定は付け根側が元の長さのまま持つ",
+                List.of("右前腕", "左前腕", "右すね", "左すね").stream()
+                        .allMatch(name -> rig.part(name).decoration()
+                                && rig.part(rig.part(name).parent()).appearance().scale().y()
+                                        < rig.part(rig.part(name).parent()).hitLook().scale().y()));
         check("個体の攻撃が届く範囲は判定の太さとは別に持つ",
                 KnightDefinition.WEAPON_REACH == 2.2);
         check("槍は当たり判定を長さ方向に5分割する",
@@ -2304,9 +2308,9 @@ public final class CoreTests {
                         && rig.part("右腕").base().translation().x() < 0
                         && rig.part("右足").base().translation().x() < 0
                         && rig.part("左肩").base().translation().x() > 0);
-        check("槍は右腕の子である",
+        check("槍は右の前腕の子である",
                 rig.chain("槍").stream().map(Rig.Part::name).toList()
-                        .equals(List.of("胴", "右腕", "槍")));
+                        .equals(List.of("胴", "右腕", "右前腕", "槍")));
         check("被弾部位が皆無な骨格は拒否される",
                 thrown(() -> new Rig(List.of(
                         new Rig.Part("A", null, Transform.IDENTITY, 1, false)), 2, 1)));
@@ -2406,12 +2410,12 @@ public final class CoreTests {
                         .equals(List.of(10.0, 14.0, 11.0, 16.0)));
         check("最初の突きにノックバックはない", combo.knockback().isEmpty());
 
-        check("段階ごとに骨格が変わる（第一形態13部位・第二形態16部位）",
-                boss.rigFor(first).partCount() == 13 && boss.rigFor(second).partCount() == 16
+        check("段階ごとに骨格が変わる（第一形態19部位・第二形態25部位）",
+                boss.rigFor(first).partCount() == 19 && boss.rigFor(second).partCount() == 25
                         && first.rig().isPresent() && second.rig().isPresent());
         check("段階固有の骨格がなければ個体の骨格を使う",
                 boss.rigFor(new RaidSpecies.Phase("仮", 100,
-                        List.of(first.motion("なぎ払い")), "g", null, 6.0)).partCount() == 13);
+                        List.of(first.motion("なぎ払い")), "g", null, 6.0)).partCount() == 19);
         check("両形態に待機と歩行のループモーションがある",
                 first.behavior().idleAnimation().isPresent()
                         && first.behavior().walkAnimation().isPresent()
@@ -2443,8 +2447,8 @@ public final class CoreTests {
         var centaur = boss.rigFor(second);
         check("高さ4.6・幅2.0",
                 centaur.heightBlocks() == 4.6 && centaur.hitboxWidth() == 2.0);
-        check("部位は16（人胴・頭・角2・頭飾り・肩2・両腕・槍・穂先・馬胴・四足）",
-                centaur.partCount() == 16);
+        check("部位は25（人胴・頭・角2・頭飾り・肩2・両腕と前腕・槍・穂先・馬胴・四足とすね・外套2枚・尾）",
+                centaur.partCount() == 25);
         check("第二形態でも「右」の部位は x が負である",
                 centaur.part("右前足").base().translation().x() < 0
                         && centaur.part("右後足").base().translation().x() < 0
@@ -2466,7 +2470,7 @@ public final class CoreTests {
         check("第二形態の槍も円錐状に描く",
                 centaur.part("槍").appearance().tapered());
         check("足は人胴より長い（四足獣としての体型）",
-                centaur.part("右前足").appearance().scale().y()
+                centaur.part("右前足").hitLook().scale().y()
                         > centaur.part("人胴").appearance().scale().y());
         check("馬胴は前後に2分割して判定を並べる",
                 centaur.part("馬胴").hitboxSegments() == 2);
@@ -3010,7 +3014,7 @@ public final class CoreTests {
         for (Rig.Part part : rig.chain(name)) {
             y += part.base().translation().y();
         }
-        var look = rig.part(name).appearance();
+        var look = rig.part(name).hitLook();
         return y + look.offset().y();
     }
 
@@ -3020,7 +3024,7 @@ public final class CoreTests {
         for (Rig.Part part : rig.chain(name)) {
             y += part.base().translation().y();
         }
-        var look = rig.part(name).appearance();
+        var look = rig.part(name).hitLook();
         return y + look.offset().y() + look.scale().y();
     }
 
@@ -3196,76 +3200,6 @@ public final class CoreTests {
                         .modelBounds(KnightDefinition.LONG_PART_MODEL_SCALE)[1]
                         >= Appearance.MODEL_MIN);
 
-        // 塗り絵の割り付け（ペイントで描けるようにするための展開図）
-        boolean netsFit = true;
-        boolean netsDisjoint = true;
-        boolean uvInRange = true;
-        String netProblem = "";
-        int smallestFace = Integer.MAX_VALUE;
-        String smallestPart = "";
-        double coarsest = Double.MAX_VALUE;
-        String coarsestPart = "";
-        for (int i = 0; i < boss.phases().size(); i++) {
-            var rig3 = boss.phases().get(i).rig().orElseThrow();
-            for (String name : rig3.partNames()) {
-                var look = rig3.part(name).appearance();
-                if (look == null) {
-                    continue;
-                }
-                var net = SkinNet.of(look.scale());
-                var rects = new java.util.ArrayList<>(net.regions().values());
-                if (net.regions().size() != 6) {
-                    netsDisjoint = false;
-                    netProblem = name + " の枠が6つでない";
-                }
-                for (var rect : rects) {
-                    if (rect.x() < 0 || rect.y() < 0
-                            || rect.x() + rect.width() > SkinNet.CANVAS
-                            || rect.y() + rect.height() > SkinNet.CANVAS) {
-                        netsFit = false;
-                        netProblem = name + " の枠が画布からはみ出す";
-                    }
-                    for (double value : rect.uv()) {
-                        if (value < 0 || value > 16) {
-                            uvInRange = false;
-                            netProblem = name + " の UV が 0〜16 の外にある";
-                        }
-                    }
-                    int side = Math.min(rect.width(), rect.height());
-                    if (side < smallestFace) {
-                        smallestFace = side;
-                        smallestPart = "第" + (i + 1) + "形態 " + name;
-                    }
-                }
-                // 塗る細かさは画素数ではなく1ブロックあたりの画素で見る
-                var front = net.region(SkinNet.SOUTH);
-                double density = Math.min(front.width() / look.scale().x(),
-                        front.height() / look.scale().y());
-                if (density < coarsest) {
-                    coarsest = density;
-                    coarsestPart = "第" + (i + 1) + "形態 " + name;
-                }
-                for (int a = 0; a < rects.size(); a++) {
-                    for (int b = a + 1; b < rects.size(); b++) {
-                        if (overlaps(rects.get(a), rects.get(b))) {
-                            netsDisjoint = false;
-                            netProblem = name + " の枠が重なる";
-                        }
-                    }
-                }
-            }
-        }
-        check("塗り絵の枠が画布（" + SkinNet.CANVAS + "×" + SkinNet.CANVAS + "）に収まる"
-                + (netsFit ? "" : "（" + netProblem + "）"), netsFit);
-        check("塗り絵の枠どうしが重ならない"
-                + (netsDisjoint ? "" : "（" + netProblem + "）"), netsDisjoint);
-        check("塗り絵の UV が 0〜16 に収まる"
-                + (uvInRange ? "" : "（" + netProblem + "）"), uvInRange);
-        // 枠線を1画素引くため、中を塗れる枠は3画素からになる
-        check("どの枠にも塗れる中身が残る（最も狭い: "
-                + smallestPart + " " + smallestFace + "画素）", smallestFace >= 3);
-        check(String.format("塗る細かさを控えておく（最も粗い: %s %.0f画素/ブロック"
-                + " ／ バニラのブロックは16）", coarsestPart, coarsest), coarsest > 0);
         // 会場の寸法との噛み合わせ（§12.1 のレイド専用次元）
         // 床 y=1・天井 y=19 で頭上18ブロック。跳躍が抜けると封鎖の設計から外れる
         check(String.format("跳躍の頂点は会場の頭上（18）に収まる（%.0f）",
@@ -3496,16 +3430,6 @@ public final class CoreTests {
                 piercing.equals(new java.util.TreeSet<>(
                         List.of("踏みつけ", "大ジャンプ衝撃波"))));
 
-        var band = SkinNet.of(new Vec3(0.75, 3.40, 0.75)).region(SkinNet.SOUTH);
-        check("絞りの段は枠を上から順に隙間なく分ける",
-                band.band(0, 8)[1] == band.uv()[1]
-                        && band.band(7, 8)[3] == band.uv()[3]
-                        && band.band(0, 8)[3] == band.band(1, 8)[1]);
-        check("奥行の深い部位は縦積み、細長い部位は横並びを選ぶ",
-                SkinNet.of(new Vec3(1.15, 0.90, 2.60)).arrangement().equals("縦積み")
-                        && SkinNet.of(new Vec3(0.40, 1.10, 0.40)).arrangement()
-                                .equals("横並び"));
-
         // 合成の順序がプラグインと同じであることの確認
         var rig = boss.phases().get(0).rig().orElseThrow();
         var noMotion = Skeleton.hitPoints(rig, Map.<String, jp.mcserver.core.raid.Transform>of());
@@ -3533,9 +3457,9 @@ public final class CoreTests {
                 boss.phases().get(2).healthThreshold() == 33);
 
         var rig = boss.phases().get(0).rig().orElseThrow();
-        check("部位は7つ（胴・頭・右腕・左腕・右足・左足・剣）",
-                rig.partNames().size() == 7);
-        check("剣は右腕の子である", rig.part("剣").parent().equals("右腕"));
+        check("部位は13（胴・頭・両腕と前腕・両足とすね・剣・外套2枚）",
+                rig.partNames().size() == 13);
+        check("剣は右の前腕の子である", rig.part("剣").parent().equals("右前腕"));
         check("剣はダメージが通る（免疫ではない）が、20%軽減される",
                 rig.part("剣").damageable()
                         && rig.part("剣").vulnerability()
@@ -3567,9 +3491,14 @@ public final class CoreTests {
         var upper = phase.motion("アッパー");
         var mash = phase.motion("シールドマッシュ");
 
-        check("投げ払いはY回転を-150度から+150度へ動かす（正面0度を経由する300度の弧）",
-                sweep.animation().sample("右腕", 10).rotationDeg().y() == -150
-                        && sweep.animation().sample("右腕", 28).rotationDeg().y() == 150);
+        // 腕の角度は剣の軌道から逆算しているので、剣先がどれだけ回ったかで確かめる
+        double swept = 0;
+        for (int tick = 11; tick <= 28; tick++) {
+            swept += signedOffset(tipAngle(rig, sweep.animation(), tick),
+                    tipAngle(rig, sweep.animation(), tick - 1));
+        }
+        check(String.format("投げ払いの剣は正面を経由して300度以上回る（体のひねり込みで%.0f度）",
+                Math.toDegrees(swept)), Math.toDegrees(swept) > 300 && Math.toDegrees(swept) < 360);
         check("投げ払いの判定区間は振りの区間（10〜28tick）と一致する",
                 sweep.damageWindows().get(0).fromTick() == 10
                         && sweep.damageWindows().get(0).toTick() == 28);
@@ -3648,54 +3577,115 @@ public final class CoreTests {
         check("すべての部位がモデルの座標範囲（−16〜32）に収まる"
                 + (fitsModelSpace ? "" : "（はみ出し: " + overflowing + "）"), fitsModelSpace);
 
-        // 塗り絵の割り付け（`SkinNet`。ModelPack が生成する展開図と同じ計算）
-        boolean netsFit = true;
-        boolean netsDisjoint = true;
-        boolean uvInRange = true;
-        String netProblem = "";
-        for (int i = 0; i < boss.phases().size(); i++) {
-            var formRig = boss.phases().get(i).rig().orElseThrow();
-            for (String name : formRig.partNames()) {
-                var look = formRig.part(name).appearance();
-                if (look == null) {
-                    continue;
-                }
-                var net = SkinNet.of(look.scale());
-                var rects = new java.util.ArrayList<>(net.regions().values());
-                if (net.regions().size() != 6) {
-                    netsDisjoint = false;
-                    netProblem = name + " の枠が6つでない";
-                }
-                for (var rect : rects) {
-                    if (rect.x() < 0 || rect.y() < 0
-                            || rect.x() + rect.width() > SkinNet.CANVAS
-                            || rect.y() + rect.height() > SkinNet.CANVAS) {
-                        netsFit = false;
-                        netProblem = name + " の枠が画布からはみ出す";
-                    }
-                    for (double value : rect.uv()) {
-                        if (value < 0 || value > 16) {
-                            uvInRange = false;
-                            netProblem = name + " の UV が 0〜16 の外にある";
-                        }
-                    }
-                }
-                for (int a = 0; a < rects.size(); a++) {
-                    for (int b = a + 1; b < rects.size(); b++) {
-                        if (overlaps(rects.get(a), rects.get(b))) {
-                            netsDisjoint = false;
-                            netProblem = name + " の枠が重なる";
+        sculptedRig();
+    }
+
+    /** 彫刻に合わせた骨格と動き（`raid_model_spec.md` §2・§3）。 */
+    private static void sculptedRig() {
+        section("彫刻モデルの骨格と動き");
+        // 見た目を作り直しても、武器の当たる場所は変えていない。作り直す前の値と突き合わせる
+        check("なぎ払いの槍の軌道は、腕を分ける前と同じである",
+                weaponAt(KnightDefinition.boss(), 0, "なぎ払い", "槍", 14, 2.6570, 1.5067, 1.8391)
+                        && weaponAt(KnightDefinition.boss(), 0, "なぎ払い", "槍", 18,
+                                -1.5390, 0.4841, -3.3529));
+        check("3段突きの槍の到達は、腕を分ける前と同じである（両形態）",
+                weaponAt(KnightDefinition.boss(), 0, "3段突き", "槍", 20, -0.8950, 0.5185, 4.4865)
+                        && weaponAt(KnightDefinition.boss(), 1, "3段突き", "槍", 20,
+                                -1.0350, 1.6407, 4.8830));
+        var guard = jp.mcserver.core.raid.HollowGuardDefinition.boss();
+        check("衛士の剣の軌道は、腕を体へ寄せる前と同じである",
+                weaponAt(guard, 0, "投げ払い", "剣", 19, -3.8862, 0.6500, 0.1254)
+                        && weaponAt(guard, 0, "アッパー", "剣", 16, -1.0500, 4.2258, 2.1067));
+
+        KnightDefinition.useAuthoredModels(true);
+        jp.mcserver.core.raid.HollowGuardDefinition.useAuthoredModels(true);
+        try {
+            var knight = KnightDefinition.boss();
+            var sculpted = jp.mcserver.core.raid.HollowGuardDefinition.boss();
+            String broken = "";
+            String spinning = "";
+            for (var boss : List.of(knight, sculpted)) {
+                for (var phase : boss.phases()) {
+                    var rig = phase.rig().orElseThrow();
+                    for (var motion : phase.motions()) {
+                        Map<String, Vec3> before = Map.of();
+                        for (int tick = 0; tick <= motion.animation().durationTicks(); tick++) {
+                            Map<String, Vec3> at = new java.util.HashMap<>();
+                            Skeleton.placements(rig, motion.animation(), tick)
+                                    .forEach(placed -> at.put(placed.part(), placed.translation()));
+                            double length = rig.part("右腕").appearance().scale().y();
+                            // 描いたモデルの位置は関節そのもの。肩と肘、肘と手の間が腕の長さから外れないこと
+                            Vec3 hand = at.containsKey("槍") ? at.get("槍") : at.get("剣");
+                            if (distance(at.get("右腕"), at.get("右前腕")) > length * 1.3
+                                    || distance(at.get("右前腕"), hand) > length * 1.3) {
+                                broken = phase.name() + " " + motion.name() + " " + tick + "tick";
+                            }
+                            for (String limb : List.of("右腕", "右前腕")) {
+                                if (before.containsKey(limb)
+                                        && distance(at.get(limb), before.get(limb)) > 0.8) {
+                                    spinning = phase.name() + " " + motion.name() + " " + tick + "tick";
+                                }
+                            }
+                            before = at;
                         }
                     }
                 }
             }
+            check("攻撃中も二の腕と前腕が肘でつながっている"
+                    + (broken.isEmpty() ? "" : "（" + broken + "）"), broken.isEmpty());
+            check("腕が1tickで飛ばない" + (spinning.isEmpty() ? "" : "（" + spinning + "）"),
+                    spinning.isEmpty());
+            check("描いたモデルでは飾りを頭と槍に彫り込み、部位を減らす（15 / 21）",
+                    knight.phases().get(0).rig().orElseThrow().partCount() == 15
+                            && knight.phases().get(1).rig().orElseThrow().partCount() == 21);
+            check("剣陣は描いたモデルのときだけ付き、1つの飾りで済ませる",
+                    sculpted.phases().get(0).rig().orElseThrow().part("剣陣").decoration()
+                            && !guard.phases().get(0).rig().orElseThrow().partNames()
+                                    .contains("剣陣"));
+            check("当たり判定の寸法は見た目の方式によらない",
+                    List.of("頭", "右腕", "左足", "槍").stream().allMatch(name ->
+                            knight.phases().get(0).rig().orElseThrow().part(name).hitLook().scale()
+                                    .equals(KnightDefinition.boss().phases().get(0).rig()
+                                            .orElseThrow().part(name).hitLook().scale())));
+        } finally {
+            KnightDefinition.useAuthoredModels(false);
+            jp.mcserver.core.raid.HollowGuardDefinition.useAuthoredModels(false);
         }
-        check("塗り絵の枠が画布（" + SkinNet.CANVAS + "×" + SkinNet.CANVAS + "）に収まる"
-                + (netsFit ? "" : "（" + netProblem + "）"), netsFit);
-        check("塗り絵の枠どうしが重ならない"
-                + (netsDisjoint ? "" : "（" + netProblem + "）"), netsDisjoint);
-        check("塗り絵の UV が 0〜16 に収まる"
-                + (uvInRange ? "" : "（" + netProblem + "）"), uvInRange);
+        check("浮遊剣は素材ごとに別のモデルを引く",
+                java.util.stream.Stream.of("IRON_SWORD", "WOODEN_SWORD", "DIAMOND_SWORD",
+                                "NETHERITE_SWORD", "GOLDEN_SWORD", "GOLDEN_AXE")
+                        .map(jp.mcserver.core.raid.HollowGuardDefinition::phantomModelId)
+                        .distinct().filter(id -> id >= 3101 && id <= 3106).count() == 6);
+    }
+
+    /** 剣の付け根から先端へ向かう水平の角度（ラジアン）。 */
+    private static double tipAngle(Rig rig, jp.mcserver.core.raid.Animation animation, int tick) {
+        Map<String, jp.mcserver.core.raid.Transform> sampled = new java.util.HashMap<>();
+        for (String part : animation.animatedParts()) {
+            sampled.put(part, animation.sample(part, tick));
+        }
+        var points = Skeleton.hitPoints(rig, sampled).get("剣");
+        Vec3 first = points.get(0);
+        Vec3 last = points.get(points.size() - 1);
+        Vec3 body = Skeleton.hitPoints(rig, sampled).get("胴").get(0);
+        Vec3 far = distance(first, body) > distance(last, body) ? first : last;
+        return Math.atan2(far.x() - body.x(), far.z() - body.z());
+    }
+
+    /** 指定したtickの武器の中心が、期待する位置にあるか。 */
+    private static boolean weaponAt(jp.mcserver.core.raid.RaidSpecies boss, int phaseIndex,
+                                    String motionName, String weapon, int tick,
+                                    double x, double y, double z) {
+        var phase = boss.phases().get(phaseIndex);
+        return Skeleton.placements(phase.rig().orElseThrow(),
+                        phase.motion(motionName).animation(), tick).stream()
+                .filter(placed -> placed.part().equals(weapon))
+                .allMatch(placed -> distance(placed.translation(), new Vec3(x, y, z)) < 1e-3);
+    }
+
+    private static double distance(Vec3 a, Vec3 b) {
+        return Math.sqrt(Math.pow(a.x() - b.x(), 2) + Math.pow(a.y() - b.y(), 2)
+                + Math.pow(a.z() - b.z(), 2));
     }
 
     private static void hollowGuardSpecial() {
@@ -3846,12 +3836,6 @@ public final class CoreTests {
                 List.of(SwordRain.BLADE_DAMAGE, SwordRain.SHOCKWAVE_DAMAGE, SpatialSlash.DAMAGE,
                         GroundSpike.DAMAGE, GoldenAxe.DAMAGE, 14.0, 15.0, 16.0, 17.0, 18.0)
                         .stream().allMatch(damage -> damage >= 10 && damage <= 32));
-    }
-
-    /** 2つの枠が1画素でも重なるか。 */
-    private static boolean overlaps(SkinNet.Rect a, SkinNet.Rect b) {
-        return a.x() < b.x() + b.width() && b.x() < a.x() + a.width()
-                && a.y() < b.y() + b.height() && b.y() < a.y() + a.height();
     }
 
     /** 2つの向きの差を -π〜π で返す。 */

@@ -4,8 +4,10 @@
 （`hollow_guard`）の2種目を1つのパックに入れている。** どちらも `custom_model_data` で
 振り分ける仕組みは共通で、`assets/minecraft/items/paper.json` に両種目ぶんがまとまっている。
 
-**見た目を作る作業は `PAINTING.md` を見ること。**箱の形・向き・UV は骨格データから生成してあるので、
-Windows のペイントで PNG を塗り替えれば見た目が変わる。
+モデルもテクスチャも、参照画像に合わせた彫刻から**自動で生成している**（`raid_model_spec.md` §8）。
+PNG を手で塗る必要は無い。以前の塗り絵の扱いは `PAINTING.md` にある。
+
+**Minecraft 26.3 専用である**（パックの形式 97.1）。
 
 ## 入れ方
 
@@ -39,7 +41,12 @@ Copy-Item -Recurse -Force E:\raid-dev\resourcepack E:\raid-test-pack
 powershell -ExecutionPolicy Bypass -File E:\raid-dev\resourcepack\sync-pack.ps1
 ```
 
-置き場所が違う環境では、スクリプト冒頭の `$packs` を書き換える。
+置き場所が違うときは `-Packs` で渡す。**26.3 のインスタンスのフォルダを指すこと。**
+既定値は、検証を始めたころの `instances\1.21.4` のままである。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File E:\raid-dev\resourcepack\sync-pack.ps1 -Packs "<26.3のインスタンス>\.minecraft\resourcepacks"
+```
 
 > **`.ps1` は BOM 付き UTF-8 で保存する。** BOM が無いと Windows PowerShell 5.1 が
 > ANSI（CP932）として読み、日本語のコメントが化けて**改行ごと飲み込まれ**、
@@ -70,23 +77,11 @@ Copy-Item -Recurse -Force E:\raid-dev\resourcepack "$packs\raid-dev"
 置いたあと、ゲーム内の**リソースパック画面で「使用可能」から「選択済み」へ移す**。
 リンクを張った場合は `F3 + T` で再読み込みできる（ゲームの再起動は不要）。
 
-## 塗った絵を反映する
-
-塗るのは**リポジトリの中のファイル**である。ここを塗り替えてから同期する。
-
-```
-E:\raid-dev\resourcepack\assets\minecraft\textures\item\knight\*.png         # 騎士型（11枚）
-E:\raid-dev\resourcepack\assets\minecraft\textures\item\hollow_guard\*.png   # 虚刃の衛士（5枚）
-```
+## 更新を反映する
 
 ```powershell
-# 1. 最新にする（生成物が更新されている場合がある）
 cd E:\raid-dev
 git pull
-
-# 2. ペイントで上のフォルダの PNG を塗る（32×32・名前と大きさは変えない）
-
-# 3. クライアントへ写す
 powershell -ExecutionPolicy Bypass -File E:\raid-dev\resourcepack\sync-pack.ps1
 ```
 
@@ -95,24 +90,11 @@ powershell -ExecutionPolicy Bypass -File E:\raid-dev\resourcepack\sync-pack.ps1
 ```
 F3 + T                  # リソースパックを読み直す
 /raid model authored    # 描いたモデルで出し直す（騎士型・虚刃の衛士とも1つのスイッチで切り替わる）
+/raid model vanilla     # バニラの素材と見比べる
 ```
 
-**絵を直しただけなら `F3 + T` で足りる。** 表示エンティティはクライアント側で描き直されるので、
-個体を消す必要もサーバーを再起動する必要もない。`/raid model authored` は**方式を切り替える**
-ときだけ必要である。シンボリックリンク（方法B）で置いている場合は、同期も要らない。
-
-塗った絵は**リポジトリに入れて残す**。
-
-```powershell
-git add resourcepack/assets/minecraft/textures/item/knight
-git commit -m "騎士の塗り絵を描く"
-git push
-```
-
-虚刃の衛士も同じ手順で、フォルダだけ `hollow_guard` に置き換える。
-
-> **`./core/generate-pack.sh` は塗った PNG を上書きしない。** モデルの JSON と
-> `templates/` の原本だけを書き直す。大きさが 32×32 と違う PNG があると警告を出す。
+**モデルとプラグインは組で更新する。** 骨格の部位が増えているため、パックだけ新しくすると
+腕や足の下半分が出ない。jar もビルドし直すこと。サーバーを起動し直すとバニラの素材に戻る（既定値）。
 
 ## 本番で配る
 
@@ -134,7 +116,7 @@ resource-pack-prompt=騎士型の見た目に必要です
 ```
 
 > **zip の直下に `pack.mcmeta` が来ること。** フォルダを1段挟むと読み込まれない。
-> `templates/` は塗り絵の原本であってパックの中身ではないため、zip から外してよい。
+> `templates/` は以前の塗り絵の原本であってパックの中身ではないため、zip から外してよい。
 
 > **sha1 は zip を更新するたびに変わる。** 書き換えを忘れると、参加者側で古いパックが
 > 使われ続ける。
@@ -157,49 +139,21 @@ resource-pack-prompt=騎士型の見た目に必要です
 
 | ファイル | 役割 | 生成 |
 |---|---|---|
-| `pack.mcmeta` | パックの宣言。`pack_format 46` は 1.21.4 | 手書き |
-| `assets/minecraft/items/paper.json` | `custom_model_data` からモデルへの振り分け（**騎士型・虚刃の衛士の両種目ぶんをまとめる**） | **自動**（上書き） |
-| `assets/minecraft/models/knight/p1/*.json` | 騎士型・第一形態の部位（13件） | **自動**（上書き） |
-| `assets/minecraft/models/knight/p2/*.json` | 騎士型・第二形態の部位（16件） | **自動**（上書き） |
-| `assets/minecraft/models/hollow_guard/*.json` | 虚刃の衛士の部位（7件）。段階で骨格が変わらないため `p1`/`p2` の作り分けは無い | **自動**（上書き） |
-| `assets/minecraft/textures/item/knight/*.png` | 騎士型の塗り絵（11枚）。**ここを塗る** | 自動（無いときだけ置く） |
-| `assets/minecraft/textures/item/hollow_guard/*.png` | 虚刃の衛士の塗り絵（5枚、`guard_` 始まり）。**ここを塗る** | 自動（無いときだけ置く） |
-| `templates/*.png` | 塗り絵の原本（騎士型11枚 + 虚刃の衛士5枚）。戻すとき写す。**種目をまたいで1つのフォルダを共有する** | **自動**（上書き） |
-| `templates/guide/*.png` | 目印を大きく描いた4倍の拡大図。**読む用・塗らない** | **自動**（上書き） |
+| `pack.mcmeta` | パックの宣言。形式 97.1（26.3） | 手書き |
+| `assets/minecraft/items/paper.json` | `custom_model_data` からモデルへの振り分け（両種目ぶんをまとめる） | **自動** |
+| `assets/minecraft/models/knight/p1/*.json` | 騎士型・第一形態の部位（15件） | **自動** |
+| `assets/minecraft/models/knight/p2/*.json` | 騎士型・第二形態の部位（21件） | **自動** |
+| `assets/minecraft/models/hollow_guard/*.json` | 虚刃の衛士の部位（14件）と浮遊剣（`blade_*`、剣陣を除いて6件） | **自動** |
+| `assets/minecraft/textures/item/knight/sculpt_*.png` | 騎士型のテクスチャ（2枚） | **自動** |
+| `assets/minecraft/textures/item/hollow_guard/sculpt.png`・`phantom.png` | 虚刃の衛士と浮遊剣のテクスチャ | **自動** |
+| 上の2フォルダのそれ以外の PNG・`templates/` | 以前の塗り絵。いまは使っていない（`PAINTING.md`） | 触らない |
 | `assets/minecraft/models/knight/calibration.json` | 較正用の 16 単位の立方体。**種目を問わず共通の1個** | 手書き |
 
-**自動**は骨格データから生成している。
+**自動**は次で書き出す。生成し直すと上書きされる。
 
 ```sh
 ./core/generate-pack.sh
 ```
-
-寸法表を手で写さないため、**当たり判定と見た目の寸法が必ず一致する**。骨格の寸法を変えたら
-生成し直す。ただし**生成し直すと手で描いた形は失われる**ので、差分を見て必要な部位だけ描き直すこと。
-
-## 描き始める
-
-**塗る手順は `PAINTING.md` にある。**要点だけ:
-
-- 塗るのは `assets/minecraft/textures/item/knight/*.png`（11枚・各 32×32）
-- 1枚に6つの枠があり、左上の文字が面を示す（`F` 前 / `B` 後 / `R` 右 / `L` 左 / `U` 上 / `D` 下）
-- 狭くて文字が入らない枠は `templates/guide/` の4倍の拡大図で読む
-- 濃い灰色の余白はどの面にも貼られない
-- 画像の大きさとファイル名は変えない。透明は使わない
-
-生成された JSON は **Blockbench でそのまま開ける**。形も UV もそこで直せるが、
-**生成し直すと手で直した形は失われる**（塗った PNG は消えない）。
-
-描いたモデルを実際に使うには、ゲーム内で切り替える。**ビルドし直さなくてよい。**
-
-```
-F3 + T                  # リソースパックを読み直す
-/raid model authored    # 描いたモデルで出し直す
-/raid model vanilla     # バニラの素材と見比べる
-```
-
-サーバーを起動し直すとバニラの素材に戻る（既定値）。切り分けのため、
-コマンド1つで比較できる状態を残してある。
 
 ## 較正用の立方体
 

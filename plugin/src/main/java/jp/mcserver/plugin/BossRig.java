@@ -491,11 +491,11 @@ final class BossRig {
     }
 
     private static Vector3f scaleOf(Rig.Part part) {
-        return scale(part.appearance());
+        return scale(part.hitLook());
     }
 
     private static Vector3f offsetOf(Rig.Part part) {
-        return offset(part.appearance());
+        return offset(part.hitLook());
     }
 
     private static Vector3f scale(Appearance look) {

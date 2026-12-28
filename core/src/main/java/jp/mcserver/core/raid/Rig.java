@@ -43,10 +43,13 @@ public final class Rig {
      *                       当たり判定は軸に沿った直方体しか取れないため、
      *                       槍のように細長く傾く部位は<b>長さ方向に分割して並べる</b>
      * @param appearance     見た目。null なら描画側の既定に任せる
+     * @param hitShape       当たり判定の元になる寸法。null なら見た目と同じ。
+     *                       肘・膝で見た目を2つに分けた腕と足は、<b>判定だけ元の長さのまま</b>
+     *                       付け根側が持つ（分けると判定が増え、殴りやすさも変わるため）
      */
     public record Part(String name, String parent, Transform base, int modelId,
                        boolean damageable, double vulnerability, Gate gate,
-                       int hitboxSegments, Appearance appearance) {
+                       int hitboxSegments, Appearance appearance, Appearance hitShape) {
 
         public Part {
             if (name == null || name.isBlank()) {
@@ -65,21 +68,32 @@ public final class Rig {
 
         /** 被弾する、倍率を持たない部位。 */
         public Part(String name, String parent, Transform base, int modelId) {
-            this(name, parent, base, modelId, true, 1.0, Gate.ALWAYS, 1, null);
+            this(name, parent, base, modelId, true, 1.0, Gate.ALWAYS, 1, null, null);
         }
 
         /** 被弾可否だけを指定する部位。 */
         public Part(String name, String parent, Transform base, int modelId, boolean damageable) {
-            this(name, parent, base, modelId, damageable, 1.0, Gate.ALWAYS, 1, null);
+            this(name, parent, base, modelId, damageable, 1.0, Gate.ALWAYS, 1, null, null);
         }
 
         /** 見た目を差し替えた同じ部位。 */
         public Part looks(Appearance value) {
             if (value != null && value.decoration()) {
-                return new Part(name, parent, base, modelId, false, 1.0, Gate.ALWAYS, 1, value);
+                return new Part(name, parent, base, modelId, false, 1.0, Gate.ALWAYS, 1, value, null);
             }
             return new Part(name, parent, base, modelId, damageable, vulnerability, gate,
-                    hitboxSegments, value);
+                    hitboxSegments, value, hitShape);
+        }
+
+        /** 当たり判定の寸法を見た目と別に持つ同じ部位。 */
+        public Part hitShape(Appearance value) {
+            return new Part(name, parent, base, modelId, damageable, vulnerability, gate,
+                    hitboxSegments, appearance, value);
+        }
+
+        /** 当たり判定の元になる寸法とずらし。 */
+        public Appearance hitLook() {
+            return hitShape == null ? appearance : hitShape;
         }
 
         /** 弱点にした同じ部位。 */
@@ -88,19 +102,19 @@ public final class Rig {
                 throw new IllegalArgumentException("弱点の倍率が1.0以下である: " + name);
             }
             return new Part(name, parent, base, modelId, damageable, multiplier, condition,
-                    hitboxSegments, appearance);
+                    hitboxSegments, appearance, hitShape);
         }
 
         /** 当たり判定を長さ方向に分割した同じ部位。 */
         public Part segments(int count) {
             return new Part(name, parent, base, modelId, damageable, vulnerability, gate,
-                    count, appearance);
+                    count, appearance, hitShape);
         }
 
         /** ダメージが通らない同じ部位。 */
         public Part immune() {
             return new Part(name, parent, base, modelId, false, 1.0, Gate.ALWAYS,
-                    hitboxSegments, appearance);
+                    hitboxSegments, appearance, hitShape);
         }
 
         /**
@@ -118,7 +132,7 @@ public final class Rig {
                         "軽減後の倍率は0より大きく1未満である必要がある: " + name);
             }
             return new Part(name, parent, base, modelId, true, multiplier, Gate.ALWAYS,
-                    hitboxSegments, appearance);
+                    hitboxSegments, appearance, hitShape);
         }
 
         public boolean isRoot() {

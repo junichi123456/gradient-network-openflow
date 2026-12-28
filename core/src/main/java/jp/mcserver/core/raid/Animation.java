@@ -149,6 +149,25 @@ public final class Animation {
         });
     }
 
+    /**
+     * 動かしていない部位の動きを足した同じモーション。
+     *
+     * <p><b>すでに動かしている部位は元のまま残る。</b>武器の軌道を変えずに、
+     * 体の残りの動きだけを後から添えるためにある（{@link Bracing}）。
+     */
+    public Animation with(Map<String, List<Keyframe>> extra) {
+        Map<String, List<Keyframe>> merged = new LinkedHashMap<>(tracks);
+        extra.forEach(merged::putIfAbsent);
+        return new Animation(name, durationTicks, loop, merged);
+    }
+
+    /** 指定した部位の動きを差し替えた同じモーション（{@link ArmSolver}）。 */
+    Animation replacing(Map<String, List<Keyframe>> solved) {
+        Map<String, List<Keyframe>> merged = new LinkedHashMap<>(tracks);
+        merged.putAll(solved);
+        return new Animation(name, durationTicks, loop, merged);
+    }
+
     public String name() {
         return name;
     }

@@ -86,6 +86,7 @@ final class HomingBlade implements FloatingBlade {
         this.aimY = position.getY();
         this.aimZ = position.getZ();
         this.display = new BladeDisplay(position, material, visualScale);
+        aimDisplayAtTracked();
         display.placeFlying(position);
     }
 
@@ -102,6 +103,7 @@ final class HomingBlade implements FloatingBlade {
             position.setX(above.getX());
             position.setY(above.getY());
             position.setZ(above.getZ());
+            aimDisplayAtTracked();
             display.placeFlying(position);
             return false;
         }
@@ -111,6 +113,7 @@ final class HomingBlade implements FloatingBlade {
         }
         double[] next = HomingDart.stepToward(position.getX(), position.getY(), position.getZ(),
                 aimX, aimY, aimZ, speedBlocksPerTick);
+        display.aim(next[0] - position.getX(), next[1] - position.getY(), next[2] - position.getZ());
         traveled += distance(position.getX(), position.getY(), position.getZ(),
                 next[0], next[1], next[2]);
         position.setX(next[0]);
@@ -135,6 +138,16 @@ final class HomingBlade implements FloatingBlade {
         aimX = at.getX();
         aimY = at.getY() + 1.0;
         aimZ = at.getZ();
+    }
+
+    /** 飛び出す前から切っ先を相手へ向けておく。誰が狙われているかの予告になる。 */
+    private void aimDisplayAtTracked() {
+        if (!isTrackedValid()) {
+            return;
+        }
+        Location at = tracked.getLocation();
+        display.aim(at.getX() - position.getX(), at.getY() + 1.0 - position.getY(),
+                at.getZ() - position.getZ());
     }
 
     private boolean isTrackedValid() {

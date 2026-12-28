@@ -1,0 +1,56 @@
+package jp.mcserver.core.raid;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * 姿勢をデータとして書き出す。サーバーを起動せずに見た目を確かめるための入力になる。
+ *
+ * <p>値は {@link Skeleton#placements} のもの、つまり表示エンティティへ送る変換そのものである。
+ *
+ * <p>実行: {@code java -cp out jp.mcserver.core.raid.PoseDump 出力先 [種目 段階 モーション tick]...}
+ */
+public final class PoseDump {
+
+    private PoseDump() {
+    }
+
+    public static void main(String[] args) throws IOException {
+        KnightDefinition.useAuthoredModels(true);
+        HollowGuardDefinition.useAuthoredModels(true);
+        List<String> poses = new ArrayList<>();
+        for (int i = 1; i + 3 < args.length; i += 4) {
+            RaidSpecies boss = args[i].equals("knight")
+                    ? KnightDefinition.boss() : HollowGuardDefinition.boss();
+            var phase = boss.phases().get(Integer.parseInt(args[i + 1]) - 1);
+            Rig rig = phase.rig().orElseThrow();
+            int tick = Integer.parseInt(args[i + 3]);
+            String motion = args[i + 2];
+            var placements = switch (motion) {
+                case "rest" -> Skeleton.placements(rig, java.util.Map.of());
+                case "idle" -> Skeleton.placements(rig,
+                        phase.behavior().idleAnimation().orElseThrow(), tick);
+                case "walk" -> Skeleton.placements(rig,
+                        phase.behavior().walkAnimation().orElseThrow(), tick);
+                default -> Skeleton.placements(rig, phase.motion(motion).animation(), tick);
+            };
+            List<String> parts = new ArrayList<>();
+            for (Skeleton.Placement at : placements) {
+                Rig.Part part = rig.part(at.part());
+                parts.add(String.format(Locale.ROOT,
+                        "{\"part\":\"%s\",\"id\":%d,\"scale\":%s,\"at\":[%f,%f,%f],\"turn\":[%f,%f,%f]}",
+                        at.part(), part.modelId(), part.appearance().modelScale(),
+                        at.translation().x(), at.translation().y(), at.translation().z(),
+                        at.rotationDeg().x(), at.rotationDeg().y(), at.rotationDeg().z()));
+            }
+            poses.add("[" + String.join(",\n", parts) + "]");
+        }
+        Files.writeString(Path.of(args[0]), "[" + String.join(",\n", poses) + "]",
+                StandardCharsets.UTF_8);
+    }
+}

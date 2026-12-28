@@ -1,5 +1,6 @@
 package jp.mcserver.core.raid;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -124,13 +125,40 @@ public final class HollowGuardDefinition {
      */
     public static final double LONG_PART_MODEL_SCALE = 4.0;
 
-    /** 見た目を、その時点の方式（バニラの素材 / 描いたモデル）に合わせる。 */
+    /**
+     * 浮遊剣のモデルを描く縮尺の分母。<b>描画側は戻さない</b>——全長 48 単位を 1/3 で描くため、
+     * 倍率1で全長1ブロックになり、表示の倍率がそのまま全長になる。
+     */
+    public static final double PHANTOM_MODEL_SCALE = 3.0;
+
+    /**
+     * 浮遊剣の素材に対応する、描いたモデルの識別子。技ごとに輪郭を変えて見分けられるようにする。
+     *
+     * @param material バニラの素材で表すときのアイテム名
+     * @return モデル識別子。対応するモデルが無ければ 0
+     */
+    public static int phantomModelId(String material) {
+        return switch (material) {
+            case "IRON_SWORD" -> 3101;
+            case "WOODEN_SWORD" -> 3102;
+            case "DIAMOND_SWORD" -> 3103;
+            case "NETHERITE_SWORD" -> 3104;
+            case "GOLDEN_SWORD" -> 3105;
+            case "GOLDEN_AXE" -> 3106;
+            default -> 0;
+        };
+    }
+
+    /**
+     * 見た目を、その時点の方式（バニラの素材 / 描いたモデル）に合わせる
+     * （{@link KnightDefinition} と同じ考え方）。
+     */
+    private static Appearance look(Appearance vanilla, double modelScale) {
+        return authoredModels ? vanilla.authoredAs(MODEL_ITEM, modelScale) : vanilla;
+    }
+
     private static Appearance look(Appearance vanilla) {
-        if (!authoredModels) {
-            return vanilla;
-        }
-        return vanilla.authoredAs(MODEL_ITEM,
-                vanilla.fitsModelSpace() ? 1.0 : LONG_PART_MODEL_SCALE);
+        return look(vanilla, 2.0);
     }
 
     // ------------------------------------------------------------ 骨格
@@ -151,23 +179,48 @@ public final class HollowGuardDefinition {
      * 完全な免疫ではなく軽減にしてある。
      */
     public static Rig rig() {
-        List<Rig.Part> parts = List.of(
-                part("胴", null, pos(0, 1.45, 0), 3001)
-                        .looks(look(Appearance.box(BODY, 1.40, 0.90, 0.90))),
-                part("頭", "胴", pos(0, 0.70, 0), 3002)
-                        .looks(look(Appearance.box(BODY, 0.90, 0.45, 0.90))),
-                part("右腕", "胴", pos(-0.90, 0.35, 0), 3003)
-                        .looks(look(Appearance.limb(BODY, 0.70, 1.00, 0.70))),
-                part("左腕", "胴", pos(0.90, 0.35, 0), 3004)
-                        .looks(look(Appearance.limb(BODY, 0.70, 1.00, 0.70))),
-                part("右足", "胴", pos(-0.40, -0.45, 0), 3005)
-                        .looks(look(Appearance.limb(BODY, 0.80, 1.00, 0.80))),
-                part("左足", "胴", pos(0.40, -0.45, 0), 3006)
-                        .looks(look(Appearance.limb(BODY, 0.80, 1.00, 0.80))),
-                part("剣", "右腕", posRot(0, -1.00, 0, -90, 0, 0), 3007)
-                        .looks(look(Appearance.limb(SWORD, 0.30, SWORD_LENGTH, 0.30)))
-                        .reducedDamage(SWORD_DAMAGE_MULTIPLIER));
+        List<Rig.Part> parts = new ArrayList<>();
+        parts.add(part("胴", null, pos(0, 1.45, 0), 3001)
+                .looks(look(Appearance.box(BODY, 1.40, 0.90, 0.90))));
+        parts.add(part("頭", "胴", pos(0, 0.70, 0), 3002)
+                .looks(look(Appearance.box(BODY, 0.90, 0.45, 0.90))));
+        limb(parts, "右腕", "右前腕", pos(-ARM_X, 0.35, 0), 0.70, 3003, 3008);
+        limb(parts, "左腕", "左前腕", pos(ARM_X, 0.35, 0), 0.70, 3004, 3009);
+        limb(parts, "右足", "右すね", pos(-LEG_X, -0.45, 0), 0.80, 3005, 3010);
+        limb(parts, "左足", "左すね", pos(LEG_X, -0.45, 0), 0.80, 3006, 3011);
+        parts.add(part("剣", "右前腕", posRot(0, -0.50, 0, -90, 0, 0), 3007)
+                .looks(look(Appearance.limb(SWORD, 0.30, SWORD_LENGTH, 0.30),
+                        LONG_PART_MODEL_SCALE))
+                .reducedDamage(SWORD_DAMAGE_MULTIPLIER));
+        parts.add(part("外套", "胴", posRot(0, 0.34, -0.32, 16, 0, 0), 3012)
+                .looks(look(Appearance.limb(CAPE, 1.00, CAPE_LENGTH, 0.06).asDecoration(), 4)));
+        parts.add(part("外套裾", "外套", posRot(0, -CAPE_LENGTH, 0, 14, 0, 0), 3013)
+                .looks(look(Appearance.limb(CAPE, 1.30, CAPE_LENGTH, 0.06).asDecoration(), 4)));
+        if (authoredModels) {
+            // 周囲に浮かぶ剣の群れ。何本あっても1つのモデルにまとめ、表示実体は1つで済ませる。
+            // 飾りであり、当たり判定も攻撃も持たない（特殊系統の浮遊剣とは別物）
+            parts.add(part("剣陣", "胴", pos(0, 0, 0), 3014)
+                    .looks(look(Appearance.box(SWORD, 1, 1, 1).asDecoration(), 6)));
+        }
         return new Rig(parts, HEIGHT, WIDTH);
+    }
+
+    /** 腕と足の付け根の横の位置。太さの宣言（判定）は変えず、体の中心へ寄せてある。 */
+    private static final double ARM_X = 0.66;
+    private static final double LEG_X = 0.31;
+
+    /** 外套の素材と、上半分の長さ。 */
+    private static final String CAPE = "PURPLE_CONCRETE";
+    private static final double CAPE_LENGTH = 0.62;
+
+    /** 肘・膝で曲がる手足（長さ 1.00）。判定は付け根側が元の長さのまま持つ。 */
+    private static void limb(List<Rig.Part> parts, String upper, String lower, Transform base,
+                             double thickness, int upperId, int lowerId) {
+        parts.add(part(upper, "胴", base, upperId)
+                .looks(look(Appearance.limb(BODY, thickness, 0.50, thickness)))
+                .hitShape(Appearance.limb(BODY, thickness, 1.00, thickness)));
+        parts.add(part(lower, upper, pos(0, -0.50, 0), lowerId)
+                .looks(look(Appearance.limb(BODY, thickness, 0.50, thickness).asDecoration())));
     }
 
     // ------------------------------------------------------------ 個体
@@ -220,6 +273,14 @@ public final class HollowGuardDefinition {
 
     // ------------------------------------------------------------ モーション
 
+    /** 攻撃の軌道を決めたときの右腕の付け根。見た目の {@link #ARM_X} より外にある。 */
+    private static final Transform SWING_SHOULDER = pos(-0.90, 0.35, 0);
+
+    /** 剣の軌道は変えずに、剣を握る腕を肩から繋ぎ直す。 */
+    private static Animation grip(Animation animation) {
+        return ArmSolver.attach(rig(), animation, "胴", "右腕", "右前腕", "剣", SWING_SHOULDER);
+    }
+
     /**
      * 投げ払い。大剣をほぼ一回転（300度）振り回し、周囲を一掃する薙ぎ払い。
      *
@@ -233,7 +294,7 @@ public final class HollowGuardDefinition {
                         rot(28, 0, 15, 0, STRIKE), rot(34, 0, 0, 0)),
                 "右腕", List.of(rot(0, 0, 0, 0), rot(10, 0, -150, 0, SET),
                         rot(28, 0, 150, 0, STRIKE), rot(34, 0, 0, 0)));
-        return new MotionSpec("投げ払い", animation, MotionSpec.Idle.of(PHYSICAL_IDLE_TICKS),
+        return new MotionSpec("投げ払い", Bracing.biped(grip(animation)), MotionSpec.Idle.of(PHYSICAL_IDLE_TICKS),
                 Optional.empty(),
                 List.of(new MotionSpec.DamageWindow("剣", 10, 28, damage)),
                 Optional.empty(), Optional.empty(), Optional.empty(),
@@ -254,7 +315,7 @@ public final class HollowGuardDefinition {
         Animation animation = animation("アッパー", 22, false,
                 "右腕", List.of(rot(0, 0, 0, 0), rot(8, 50, 0, 0, SET),
                         rot(16, -70, 0, 0, STRIKE), rot(22, -10, 0, 0)));
-        return new MotionSpec("アッパー", animation, MotionSpec.Idle.of(PHYSICAL_IDLE_TICKS),
+        return new MotionSpec("アッパー", Bracing.biped(grip(animation)), MotionSpec.Idle.of(PHYSICAL_IDLE_TICKS),
                 Optional.empty(),
                 List.of(new MotionSpec.DamageWindow("剣", 8, 16, damage)),
                 Optional.empty(),
@@ -277,7 +338,8 @@ public final class HollowGuardDefinition {
         Animation animation = animation("シールドマッシュ", chargeEnd + 6, false,
                 "右腕", List.of(rot(0, 0, 0, 0), rot(6, 0, 0, -80, SET),
                         rot(chargeEnd, 0, 0, -80, HOLD), rot(chargeEnd + 6, 0, 0, 0)));
-        return new MotionSpec("シールドマッシュ", animation, MotionSpec.Idle.of(PHYSICAL_IDLE_TICKS),
+        return new MotionSpec("シールドマッシュ", Bracing.running(grip(animation), false, 6, chargeEnd),
+                MotionSpec.Idle.of(PHYSICAL_IDLE_TICKS),
                 Optional.empty(),
                 List.of(new MotionSpec.DamageWindow("剣", 6, chargeEnd, damage)),
                 Optional.empty(),
@@ -296,25 +358,52 @@ public final class HollowGuardDefinition {
      * そのまま剣先のわずかな震えとして伝わる。
      */
     static Animation idle() {
-        return animation("待機", 40, true,
-                "胴", List.of(rot(0, 0, 0, 0), rot(20, -4, 0, 0), rot(40, 0, 0, 0)),
-                "頭", List.of(rot(0, 0, 0, 0), rot(20, 0, 8, 0), rot(40, 0, 0, 0)),
-                "右腕", List.of(rot(0, 0, 0, 0), rot(14, 2, 0, 1.5), rot(28, -1, 0, -1),
-                        rot(40, 0, 0, 0)),
-                "左腕", List.of(rot(0, 0, 0, 0), rot(14, -2, 0, -1.5), rot(28, 1, 0, 1),
-                        rot(40, 0, 0, 0)),
-                "右足", List.of(rot(0, 0, 0, 0), rot(30, -1.5, 0, 0), rot(40, 0, 0, 0)),
-                "左足", List.of(rot(0, 0, 0, 0), rot(10, 1.5, 0, 0), rot(40, 0, 0, 0)));
+        Animation stance = animation("待機", 40, true,
+                "胴", List.of(rot(0, 3, 6, 0), rot(20, 0, 6, 0), rot(40, 3, 6, 0)),
+                "頭", List.of(rot(0, 4, -4, 0), rot(20, 5, 4, 0), rot(40, 4, -4, 0)),
+                "右腕", KnightDefinition.sway(8, 0, -24, 2, 14),
+                "右前腕", KnightDefinition.sway(-18, -90, 0, -2, 18),
+                // 刃の広い面を正面へ向ける（柄まわりに90度ひねる）
+                "剣", KnightDefinition.sway(0, 90, 38, 1.5, 18),
+                "左腕", KnightDefinition.sway(8, 0, 22, -3, 16),
+                "左前腕", KnightDefinition.sway(-30, 0, -6, -4, 22),
+                "右足", KnightDefinition.sway(-8, -12, -13, -1.5, 30),
+                "右すね", KnightDefinition.sway(8, 0, 7, 1.5, 30),
+                "左足", KnightDefinition.sway(4, 14, 13, 1.5, 10),
+                "左すね", KnightDefinition.sway(3, 0, -7, -1.5, 10),
+                "外套", KnightDefinition.sway(4, 0, 0, 5, 22),
+                "外套裾", KnightDefinition.sway(4, 0, 0, 8, 30));
+        // 剣陣は描いたモデルのときだけ骨格にある
+        return authoredModels
+                ? stance.with(Map.of("剣陣",
+                        List.of(sway(0, 0.10, 0), sway(20, -0.10, 3), sway(40, 0.10, 0))))
+                : stance;
+    }
+
+    /** 上下に漂うキーフレーム。 */
+    private static Animation.Keyframe sway(int tick, double y, double yaw) {
+        return new Animation.Keyframe(tick,
+                new Transform(new Vec3(0, y, 0), new Vec3(0, yaw, 0), Vec3.ONE));
     }
 
     static Animation walk() {
         return animation("歩行", 20, true,
-                "右足", List.of(rot(0, 0, 0, 0), rot(5, -24, 0, 0), rot(10, 0, 0, 0),
-                        rot(15, 24, 0, 0), rot(20, 0, 0, 0)),
-                "左足", List.of(rot(0, 0, 0, 0), rot(5, 24, 0, 0), rot(10, 0, 0, 0),
-                        rot(15, -24, 0, 0), rot(20, 0, 0, 0)),
-                "右腕", List.of(rot(0, 0, 0, 0), rot(5, 0, 0, 10), rot(10, 0, 0, 0),
-                        rot(15, 0, 0, -10), rot(20, 0, 0, 0)));
+                "右足", List.of(rot(0, 0, 0, -5), rot(5, -24, 0, -5), rot(10, 0, 0, -5),
+                        rot(15, 24, 0, -5), rot(20, 0, 0, -5)),
+                "右すね", List.of(rot(0, 24, 0, 4), rot(5, 8, 0, 4), rot(10, 4, 0, 4),
+                        rot(15, 14, 0, 4), rot(20, 24, 0, 4)),
+                "左足", List.of(rot(0, 0, 0, 5), rot(5, 24, 0, 5), rot(10, 0, 0, 5),
+                        rot(15, -24, 0, 5), rot(20, 0, 0, 5)),
+                "左すね", List.of(rot(0, 4, 0, -4), rot(5, 14, 0, -4), rot(10, 24, 0, -4),
+                        rot(15, 8, 0, -4), rot(20, 4, 0, -4)),
+                "右腕", KnightDefinition.stride(8, 0, -24, 4, 10),
+                "右前腕", KnightDefinition.stride(-18, -90, 0, -2, 10),
+                "剣", KnightDefinition.stride(0, 90, 36, 2, 10),
+                "左腕", List.of(rot(0, 4, 0, 18), rot(5, -20, 0, 18), rot(10, 4, 0, 18),
+                        rot(15, 24, 0, 18), rot(20, 4, 0, 18)),
+                "左前腕", KnightDefinition.stride(-26, 0, -6, -6, 10),
+                "外套", KnightDefinition.stride(18, 0, 0, 8, 8),
+                "外套裾", KnightDefinition.stride(12, 0, 0, 12, 12));
     }
 
     // ------------------------------------------------------------ 補助（KnightDefinition と同じ形）

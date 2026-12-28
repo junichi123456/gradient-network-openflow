@@ -145,7 +145,7 @@ public final class Skeleton {
         Mat4 world = new Mat4(parent).mul(local(part.base(), local));
         Appearance look = part.appearance();
         if (look != null) {
-            out.put(name, segmentPoints(part, look, world));
+            out.put(name, segmentPoints(part, part.hitLook(), world));
         }
         for (String child : rig.partNames()) {
             Rig.Part candidate = rig.part(child);
@@ -173,7 +173,7 @@ public final class Skeleton {
         return points;
     }
 
-    private static Mat4 local(Transform base, Transform motion) {
+    static Mat4 local(Transform base, Transform motion) {
         Mat4 matrix = new Mat4();
         matrix.translate(base.translation().x() + motion.translation().x(),
                 base.translation().y() + motion.translation().y(),
@@ -185,7 +185,7 @@ public final class Skeleton {
     }
 
     /** 列ベクトル・右から掛ける 4x4。JOML の Matrix4f と同じ規約。 */
-    private static final class Mat4 {
+    static final class Mat4 {
 
         // m[列 * 4 + 行]
         private final double[] m = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -254,6 +254,37 @@ public final class Skeleton {
             r.m[1] = s;
             r.m[4] = -s;
             r.m[5] = c;
+            return r;
+        }
+
+        /** 剛体（回転と平行移動だけ）の逆変換。 */
+        Mat4 inverseRigid() {
+            Mat4 r = new Mat4();
+            for (int column = 0; column < 3; column++) {
+                for (int row = 0; row < 3; row++) {
+                    r.m[column * 4 + row] = m[row * 4 + column];
+                }
+            }
+            for (int row = 0; row < 3; row++) {
+                r.m[12 + row] = -(r.m[row] * m[12] + r.m[4 + row] * m[13] + r.m[8 + row] * m[14]);
+            }
+            return r;
+        }
+
+        /** 軸（0〜2）の向き。 */
+        Vec3 axis(int column) {
+            return new Vec3(m[column * 4], m[column * 4 + 1], m[column * 4 + 2]);
+        }
+
+        /** 3本の軸と位置から組む。 */
+        static Mat4 of(Vec3 x, Vec3 y, Vec3 z, Vec3 position) {
+            Mat4 r = new Mat4();
+            Vec3[] columns = {x, y, z, position};
+            for (int i = 0; i < 4; i++) {
+                r.m[i * 4] = columns[i].x();
+                r.m[i * 4 + 1] = columns[i].y();
+                r.m[i * 4 + 2] = columns[i].z();
+            }
             return r;
         }
 

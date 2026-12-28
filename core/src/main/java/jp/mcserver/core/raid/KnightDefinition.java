@@ -247,18 +247,22 @@ public final class KnightDefinition {
         return Appearance.limb(SHAFT, thickness, length, thickness).asDecoration();
     }
 
-    /** 見た目を、その時点の方式（バニラの素材 / 描いたモデル）に合わせる。 */
+    /**
+     * 見た目を、その時点の方式（バニラの素材 / 描いたモデル）に合わせる。
+     *
+     * @param modelScale 描いたモデルを戻す倍率。モデルの座標は −16〜32（3ブロック）しか
+     *                   取れないため、角や外套のように原点から遠くまで伸びる部位は縮めて描く
+     */
+    private static Appearance look(Appearance vanilla, double modelScale) {
+        return authoredModels ? vanilla.authoredAs(MODEL_ITEM, modelScale) : vanilla;
+    }
+
     private static Appearance look(Appearance vanilla) {
-        if (!authoredModels) {
-            return vanilla;
-        }
-        return vanilla.authoredAs(MODEL_ITEM,
-                vanilla.fitsModelSpace() ? 1.0 : LONG_PART_MODEL_SCALE);
+        return look(vanilla, 2.0);
     }
 
     /**
-     * 描いたモデルの縮小率。モデルの座標が −16〜32（3ブロック）に収まらない部位は、
-     * この率で縮めて描き、描画側で戻す。槍だけが該当する。
+     * 描いたモデルの縮小率のうち最大のもの。槍（柄の先から石突まで 4.1 ブロック）に使う。
      */
     public static final double LONG_PART_MODEL_SCALE = 4.0;
 
@@ -277,12 +281,24 @@ public final class KnightDefinition {
     private static final String BLADE = "NETHERITE_SWORD";
     private static final String CREST = "NETHERITE_AXE";
 
+    /** 外套の素材（バニラ素材での宣言）。 */
+    private static final String CAPE = "PURPLE_CONCRETE";
+
+    /** 腕の付け根から肘、足の付け根から膝までの割合。残りが前腕・すねになる。 */
+    private static final double JOINT_RATIO = 0.5;
+
     /**
      * 第一形態の骨格。
      *
      * <p>寸法は足元を 0 とした積み上げで決めてある。
      * 足 1.20（0〜1.20）→ 胴 1.20（1.20〜2.40）→ 頭 0.68（2.40〜3.08）→ 角で 3.50。
      * 幅は胴 0.95 に肩を x=±0.52 で置き、外縁が ±0.80 になって 1.60 に収まる。
+     *
+     * <p><b>肘と膝で曲がる。</b>前腕・すね・外套は見た目だけの部位で、当たり判定は
+     * 腕と足が元の長さのまま持つ（{@link Rig.Part#hitShape}）。
+     *
+     * <p>角・頭飾り・穂先は、描いたモデルでは頭と槍のモデルに含めてある。
+     * 動かない部位に表示実体を使わないためであり、バニラの素材で示すときだけ別の部位になる。
      *
      * <p><b>x の符号は Minecraft の座標系に合わせてある。</b>個体の正面は +Z であり、
      * +Z を向いた実体から見て右は −X である。したがって「右」の部位は x が負になる。
@@ -294,30 +310,24 @@ public final class KnightDefinition {
         parts.add(part("頭", "胴", pos(0, 0.94, 0), 2002)
                 .looks(look(Appearance.box(BONE, 0.68, 0.68, 0.68)))
                 .weakPoint(HEAD_VULNERABILITY, Rig.Gate.ON_EXPOSURE));
-        parts.add(part("右角", "頭", posRot(-0.20, 0.20, 0.20, -130, 0, -14), 2003)
-                .looks(look(hornLook(0.11, 0.72))));
-        parts.add(part("左角", "頭", posRot(0.20, 0.20, 0.20, -130, 0, 14), 2004)
-                .looks(look(hornLook(0.11, 0.72))));
-        parts.add(part("頭飾り", "頭", posRot(0, 0.30, -0.34, 0, 0, 90), 2005)
-                .looks(look(Appearance.item(CREST, 0.60).asDecoration())));
+        if (!authoredModels) {
+            parts.add(part("右角", "頭", posRot(-0.20, 0.20, 0.20, -130, 0, -14), 2003)
+                    .looks(hornLook(0.11, 0.72)));
+            parts.add(part("左角", "頭", posRot(0.20, 0.20, 0.20, -130, 0, 14), 2004)
+                    .looks(hornLook(0.11, 0.72)));
+            parts.add(part("頭飾り", "頭", posRot(0, 0.30, -0.34, 0, 0, 90), 2005)
+                    .looks(Appearance.item(CREST, 0.60).asDecoration()));
+        }
         parts.add(part("右肩", "胴", pos(-0.52, 0.45, 0), 2006)
                 .looks(look(Appearance.box(PLATE, 0.55, 0.42, 0.60))));
         parts.add(part("左肩", "胴", pos(0.52, 0.45, 0), 2007)
                 .looks(look(Appearance.box(PLATE, 0.55, 0.42, 0.60))));
-        parts.add(part("右腕", "胴", pos(-0.52, 0.45, 0), 2008)
-                .looks(look(Appearance.limb(ARMOR, 0.40, 1.10, 0.40))));
-        parts.add(part("左腕", "胴", pos(0.52, 0.45, 0), 2009)
-                .looks(look(Appearance.limb(ARMOR, 0.40, 1.10, 0.40))));
-        parts.add(part("右足", "胴", pos(-0.26, -0.60, 0), 2010)
-                .looks(look(Appearance.limb(JOINT, 0.44, 1.20, 0.44))));
-        parts.add(part("左足", "胴", pos(0.26, -0.60, 0), 2011)
-                .looks(look(Appearance.limb(JOINT, 0.44, 1.20, 0.44))));
-        parts.add(part("槍", "右腕", posRot(0, -1.00, 0, -90, 0, 0), 2012)
-                .looks(look(spearLook(3.40)))
-                .segments(SPEAR_SEGMENTS)
-                .immune());
-        parts.add(part("穂先", "槍", posRot(0, -3.35, 0, 0, 0, 45), 2013)
-                .looks(look(Appearance.item(BLADE, 0.35).asDecoration())));
+        limb(parts, "右腕", "右前腕", "胴", pos(-0.52, 0.45, 0), ARMOR, 0.40, 1.10, 2008, 2014);
+        limb(parts, "左腕", "左前腕", "胴", pos(0.52, 0.45, 0), ARMOR, 0.40, 1.10, 2009, 2015);
+        limb(parts, "右足", "右すね", "胴", pos(-0.26, -0.60, 0), JOINT, 0.44, 1.20, 2010, 2016);
+        limb(parts, "左足", "左すね", "胴", pos(0.26, -0.60, 0), JOINT, 0.44, 1.20, 2011, 2017);
+        spear(parts, 3.40, 2012, 2013, 0.35);
+        cape(parts, "胴", pos(0, 0.50, -0.26), 2018, 2019);
         return new Rig(parts, 3.5, 1.6);
     }
 
@@ -336,39 +346,80 @@ public final class KnightDefinition {
         parts.add(part("頭", "人胴", pos(0, 0.915, 0), 2102)
                 .looks(look(Appearance.box(BONE, 0.68, 0.68, 0.68)))
                 .weakPoint(HEAD_VULNERABILITY, Rig.Gate.ON_EXPOSURE));
-        parts.add(part("右角", "頭", posRot(-0.20, 0.20, 0.20, -130, 0, -14), 2103)
-                .looks(look(hornLook(0.12, 0.78))));
-        parts.add(part("左角", "頭", posRot(0.20, 0.20, 0.20, -130, 0, 14), 2104)
-                .looks(look(hornLook(0.12, 0.78))));
-        parts.add(part("頭飾り", "頭", posRot(0, 0.32, -0.36, 0, 0, 90), 2105)
-                .looks(look(Appearance.item(CREST, 0.68).asDecoration())));
+        if (!authoredModels) {
+            parts.add(part("右角", "頭", posRot(-0.20, 0.20, 0.20, -130, 0, -14), 2103)
+                    .looks(hornLook(0.12, 0.78)));
+            parts.add(part("左角", "頭", posRot(0.20, 0.20, 0.20, -130, 0, 14), 2104)
+                    .looks(hornLook(0.12, 0.78)));
+            parts.add(part("頭飾り", "頭", posRot(0, 0.32, -0.36, 0, 0, 90), 2105)
+                    .looks(Appearance.item(CREST, 0.68).asDecoration()));
+        }
         parts.add(part("右肩", "人胴", pos(-0.66, 0.425, 0), 2106)
                 .looks(look(Appearance.box(PLATE, 0.65, 0.48, 0.62))));
         parts.add(part("左肩", "人胴", pos(0.66, 0.425, 0), 2107)
                 .looks(look(Appearance.box(PLATE, 0.65, 0.48, 0.62))));
-        parts.add(part("右腕", "人胴", pos(-0.66, 0.425, 0), 2108)
-                .looks(look(Appearance.limb(ARMOR, 0.42, 1.10, 0.42))));
-        parts.add(part("左腕", "人胴", pos(0.66, 0.425, 0), 2109)
-                .looks(look(Appearance.limb(ARMOR, 0.42, 1.10, 0.42))));
-        parts.add(part("槍", "右腕", posRot(0, -1.00, 0, -90, 0, 0), 2110)
-                .looks(look(spearLook(3.80)))
-                .segments(SPEAR_SEGMENTS)
-                .immune());
-        parts.add(part("穂先", "槍", posRot(0, -3.75, 0, 0, 0, 45), 2111)
-                .looks(look(Appearance.item(BLADE, 0.38).asDecoration())));
+        limb(parts, "右腕", "右前腕", "人胴", pos(-0.66, 0.425, 0), ARMOR, 0.42, 1.10, 2108, 2117);
+        limb(parts, "左腕", "左前腕", "人胴", pos(0.66, 0.425, 0), ARMOR, 0.42, 1.10, 2109, 2118);
+        spear(parts, 3.80, 2110, 2111, 0.38);
         parts.add(part("馬胴", "人胴", pos(0, -1.025, HORSE_BODY_Z), 2112)
                 .looks(look(Appearance.box(ARMOR, 1.15, 0.90, HORSE_DEPTH)))
                 .segments(2));
-        parts.add(part("右前足", "馬胴", pos(-0.38, -0.45, 1.00), 2113)
-                .looks(look(Appearance.limb(JOINT, FORE_LEG, 1.50, FORE_LEG))));
-        parts.add(part("左前足", "馬胴", pos(0.38, -0.45, 1.00), 2114)
-                .looks(look(Appearance.limb(JOINT, FORE_LEG, 1.50, FORE_LEG))));
-        parts.add(part("右後足", "馬胴", pos(-0.38, -0.45, -1.00), 2115)
-                .looks(look(Appearance.limb(JOINT, HIND_LEG, 1.50, HIND_LEG))));
-        parts.add(part("左後足", "馬胴", pos(0.38, -0.45, -1.00), 2116)
-                .looks(look(Appearance.limb(JOINT, HIND_LEG, 1.50, HIND_LEG))));
+        limb(parts, "右前足", "右前脛", "馬胴", pos(-0.38, -0.45, 1.00), JOINT,
+                FORE_LEG, 1.50, 2113, 2119);
+        limb(parts, "左前足", "左前脛", "馬胴", pos(0.38, -0.45, 1.00), JOINT,
+                FORE_LEG, 1.50, 2114, 2120);
+        limb(parts, "右後足", "右後脛", "馬胴", pos(-0.38, -0.45, -1.00), JOINT,
+                HIND_LEG, 1.50, 2115, 2121);
+        limb(parts, "左後足", "左後脛", "馬胴", pos(0.38, -0.45, -1.00), JOINT,
+                HIND_LEG, 1.50, 2116, 2122);
+        cape(parts, "人胴", pos(0, 0.475, -0.26), 2123, 2124);
+        parts.add(part("尾", "馬胴", posRot(0, 0.30, -1.28, 38, 0, 0), 2125)
+                .looks(look(Appearance.limb(BONE, 0.24, 1.20, 0.18).asDecoration())));
         return new Rig(parts, 4.6, 2.0);
     }
+
+    /**
+     * 関節で2つに分かれる手足。
+     *
+     * <p>付け根側が元の長さの当たり判定を持ち、先の側は見た目だけになる。
+     */
+    private static void limb(List<Rig.Part> parts, String upper, String lower, String parent,
+                             Transform base, String material, double thickness, double length,
+                             int upperId, int lowerId) {
+        double joint = length * JOINT_RATIO;
+        parts.add(part(upper, parent, base, upperId)
+                .looks(look(Appearance.limb(material, thickness, joint, thickness)))
+                .hitShape(Appearance.limb(material, thickness, length, thickness)));
+        parts.add(part(lower, upper, pos(0, -joint, 0), lowerId)
+                .looks(look(Appearance.limb(material, thickness, length - joint, thickness)
+                        .asDecoration())));
+    }
+
+    /** 槍。右手（腕の付け根から 1.00 下）に握り、普段は正面へ向く。 */
+    private static void spear(List<Rig.Part> parts, double length, int spearId, int tipId,
+                              double tipSize) {
+        parts.add(part("槍", "右前腕", posRot(0, -1.00 + 1.10 * JOINT_RATIO, 0, -90, 0, 0), spearId)
+                .looks(look(spearLook(length), LONG_PART_MODEL_SCALE))
+                .segments(SPEAR_SEGMENTS)
+                .immune());
+        if (!authoredModels) {
+            parts.add(part("穂先", "槍", posRot(0, 0.05 - length, 0, 0, 0, 45), tipId)
+                    .looks(Appearance.item(BLADE, tipSize).asDecoration()));
+        }
+    }
+
+    /** 外套。背から下がる上半分と、遅れて揺れる裾の2つに分ける。 */
+    private static void cape(List<Rig.Part> parts, String torso, Transform base,
+                             int capeId, int hemId) {
+        Vec3 at = base.translation();
+        parts.add(part("外套", torso, posRot(at.x(), at.y(), at.z(), 20, 0, -14), capeId)
+                .looks(look(Appearance.limb(CAPE, 0.90, CAPE_LENGTH, 0.06).asDecoration(), 4)));
+        parts.add(part("外套裾", "外套", posRot(0, -CAPE_LENGTH, 0, 12, 0, 0), hemId)
+                .looks(look(Appearance.limb(CAPE, 1.20, CAPE_LENGTH, 0.06).asDecoration(), 4)));
+    }
+
+    /** 外套の上半分の長さ。裾もおおむね同じ長さになる。 */
+    private static final double CAPE_LENGTH = 0.80;
 
     private static Rig.Part part(String name, String parent, Transform base, int modelId) {
         return new Rig.Part(name, parent, base, modelId);
@@ -411,6 +462,29 @@ public final class KnightDefinition {
     }
 
     /** 平行移動と回転を持つキーフレーム。 */
+    private static Animation.Keyframe at(int tick, double x, double y, double z,
+                                         double rx, double ry, double rz) {
+        return new Animation.Keyframe(tick,
+                new Transform(new Vec3(x, y, z), new Vec3(rx, ry, rz), Vec3.ONE));
+    }
+
+    /**
+     * 構えを保ちながら前後にわずかに揺れる待機のループ（40tick）。
+     *
+     * @param swing 揺れの最大（X軸、度）
+     * @param peak  揺れが最大になる tick。部位ごとにずらすと全身が同期しない
+     */
+    static List<Animation.Keyframe> sway(double x, double y, double z, double swing, int peak) {
+        return List.of(rot(0, x, y, z), rot(peak, x + swing, y, z), rot(40, x, y, z));
+    }
+
+    /** 歩行のループ（20tick）。{@link #sway} と同じ形である。 */
+    static List<Animation.Keyframe> stride(double x, double y, double z, double swing,
+                                           int peak) {
+        return List.of(rot(0, x, y, z), rot(peak, x + swing, y, z), rot(20, x, y, z));
+    }
+
+    /** 奥行きの移動と X 軸の回転を持つキーフレーム。 */
     private static Animation.Keyframe pose(int tick, double tz, double rx) {
         return new Animation.Keyframe(tick,
                 new Transform(new Vec3(0, 0, tz), new Vec3(rx, 0, 0), Vec3.ONE));
@@ -431,6 +505,23 @@ public final class KnightDefinition {
             tracks.put((String) trackPairs[i], keys);
         }
         return new Animation(name, duration, loop, tracks);
+    }
+
+    /** 四足形態（人胴を根とする骨格）のモーションか。 */
+    private static boolean quadruped(String body) {
+        return body.equals("人胴");
+    }
+
+    /** 武器を持たない側の動きを足す。武器の軌道は変わらない。 */
+    private static Animation brace(Animation animation, String body) {
+        Animation held = grip(animation, body);
+        return quadruped(body) ? Bracing.quadruped(held) : Bracing.biped(held);
+    }
+
+    /** 槍を握る腕を、槍の軌道に合わせて肩から繋ぎ直す。 */
+    private static Animation grip(Animation animation, String body) {
+        return ArmSolver.attach(quadruped(body) ? centaurRig() : knightRig(), animation, body,
+                "右腕", "右前腕", "槍");
     }
 
     /**
@@ -455,7 +546,8 @@ public final class KnightDefinition {
                         pose(BACKSTEP_TICKS + 10, 0.30, 65, STRIKE),
                         pose(end - 2, 0.40, 68, HOLD),
                         pose(end, 0.20, 30, STRIKE), pose(duration, 0.10, -15, STRIKE)));
-        return new MotionSpec("突進切り上げ", animation, MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS),
+        return new MotionSpec("突進切り上げ", Bracing.running(grip(animation, body), quadruped(body),
+                BACKSTEP_TICKS, end), MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS),
                 Optional.of(new MotionSpec.Parry(run.runFromTick(), end,
                         PARRY_BASE_DAMAGE, PARRY_DAMAGE_INCREASE)),
                 List.of(new MotionSpec.DamageWindow("槍", run.runFromTick() + 2, end, damage)),
@@ -475,7 +567,7 @@ public final class KnightDefinition {
                 "右腕", List.of(rot(0, 0, 0, 0), rot(5, -18, 120, 0, SET),
                         rot(10, -18, 120, 0, HOLD),
                         rot(18, -12, -120, 0, STRIKE)));
-        return new MotionSpec("なぎ払い", animation, MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS), Optional.empty(),
+        return new MotionSpec("なぎ払い", brace(animation, body), MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS), Optional.empty(),
                 List.of(new MotionSpec.DamageWindow("槍", 10, 18, damage)),
                 Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), false,
@@ -498,7 +590,7 @@ public final class KnightDefinition {
                         pose(35, -0.35, 2, HOLD), pose(40, 1.15, -2, STRIKE),
                         pose(45, -0.35, 2), pose(55, -0.55, 6, SET),
                         pose(65, -0.55, 6, HOLD), pose(70, 1.35, -4, STRIKE)));
-        return new MotionSpec("3段突き", animation, MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS), Optional.empty(),
+        return new MotionSpec("3段突き", brace(animation, body), MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS), Optional.empty(),
                 List.of(new MotionSpec.DamageWindow("槍", 15, 20, damage),
                         new MotionSpec.DamageWindow("槍", 35, 40, damage),
                         new MotionSpec.DamageWindow("槍", 65, 70, damage)),
@@ -521,7 +613,7 @@ public final class KnightDefinition {
                         pose(35, 0.30, 80, STRIKE), pose(45, 0, -95, SET),
                         pose(50, 0.90, -5, STRIKE), pose(60, 0, -70, SET),
                         pose(65, 0.30, 85, STRIKE)));
-        return new MotionSpec("追従4連切り", animation, MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS), Optional.empty(),
+        return new MotionSpec("追従4連切り", brace(animation, body), MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS), Optional.empty(),
                 List.of(new MotionSpec.DamageWindow("槍", 15, 20, MotionSpec.Damage.of(a)),
                         new MotionSpec.DamageWindow("槍", 30, 35, MotionSpec.Damage.of(b)),
                         new MotionSpec.DamageWindow("槍", 45, 50, MotionSpec.Damage.of(c)),
@@ -560,7 +652,7 @@ public final class KnightDefinition {
                         rot(orbit.ticks(), 0, 0, 18, HOLD), rot(duration, 16, 0, 0, STRIKE)),
                 "右腕", List.of(rot(0, 0, 0, 0), rot(20, 0, 0, 0, SET),
                         rot(orbit.ticks(), 0, 0, 0, HOLD), rot(duration, -8, 0, 0, STRIKE)));
-        return new MotionSpec("回旋突進", animation, MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS), Optional.empty(),
+        return new MotionSpec("回旋突進", Bracing.running(grip(animation, "人胴"), true, 4, duration), MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS), Optional.empty(),
                 List.of(new MotionSpec.DamageWindow("槍", charge.runFromTick(), duration,
                         MotionSpec.Damage.of(40))),
                 Optional.empty(), Optional.of(charge), Optional.of(orbit),
@@ -595,7 +687,8 @@ public final class KnightDefinition {
                         pose(LEAP_START_TICK + 15, 0, -50, STRIKE),
                         pose(landing - 15, 0, -60, HOLD),
                         pose(landing, 0.20, 120, STRIKE), pose(duration, 0, 0)));
-        return new MotionSpec("大ジャンプ衝撃波", animation,
+        return new MotionSpec("大ジャンプ衝撃波", Bracing.leaping(grip(animation, body), quadruped(body),
+                LEAP_START_TICK, landing),
                 MotionSpec.Idle.between(LEAP_IDLE_MIN, LEAP_IDLE_MAX), Optional.empty(),
                 List.of(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.of(wave), false,
@@ -616,8 +709,12 @@ public final class KnightDefinition {
                         new Animation.Keyframe(12,
                                 new Transform(new Vec3(0, 1.30, 0), new Vec3(-35, 0, 0), Vec3.ONE),
                                 SET),
-                        move(20, 0, 0, 0).with(STRIKE)));
-        return new MotionSpec("踏みつけ", animation, MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS),
+                        move(20, 0, 0, 0).with(STRIKE)),
+                "右前脛", List.of(rot(0, 0, 0, 0), rot(12, 78, 0, 0, SET),
+                        rot(20, 0, 0, 0, STRIKE)),
+                "左前脛", List.of(rot(0, 0, 0, 0), rot(12, 66, 0, 0, SET),
+                        rot(20, 0, 0, 0, STRIKE)));
+        return new MotionSpec("踏みつけ", Bracing.quadruped(animation), MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS),
                 Optional.of(new MotionSpec.Parry(0, 20, PARRY_BASE_DAMAGE,
                         PARRY_DAMAGE_INCREASE)),
                 List.of(new MotionSpec.DamageWindow("右前足", 20, 20, MotionSpec.Damage.of(5)),
@@ -638,25 +735,45 @@ public final class KnightDefinition {
      */
     static Animation knightIdle() {
         return animation("待機", 40, true,
-                "胴", List.of(move(0, 0, 0, 0), move(20, 0, 0.08, 0), move(40, 0, 0, 0)),
-                "頭", List.of(rot(0, 0, 0, 0), rot(10, 0, 10, 0), rot(30, 0, -10, 0),
-                        rot(40, 0, 0, 0)),
-                "右腕", List.of(rot(0, 0, 0, 0), rot(20, 5, 0, 0), rot(40, 0, 0, 0)),
-                "左腕", List.of(rot(0, 0, 0, 0), rot(20, -5, 0, 0), rot(40, 0, 0, 0)),
-                "右足", List.of(rot(0, 0, 0, 0), rot(26, -1.5, 0, 0), rot(40, 0, 0, 0)),
-                "左足", List.of(rot(0, 0, 0, 0), rot(12, 1.5, 0, 0), rot(40, 0, 0, 0)));
+                "胴", List.of(at(0, 0, -0.06, 0, 2, -8, 0), at(20, 0, -0.01, 0, 0, -8, 0),
+                        at(40, 0, -0.06, 0, 2, -8, 0)),
+                "頭", List.of(rot(0, 4, 4, 0), rot(10, 3, 12, 0), rot(30, 5, -6, 0),
+                        rot(40, 4, 4, 0)),
+                "右腕", sway(26, -10, -18, 3, 20),
+                "右前腕", sway(-58, 50, 0, -3, 22),
+                "槍", sway(4.6, 0, 18, 0, 20),
+                "左腕", sway(6, 0, 13, -4, 18),
+                "左前腕", sway(-24, 0, -8, -3, 24),
+                "右足", sway(-12, -14, -18, -1.5, 26),
+                "右すね", sway(12, 0, 10, 1.5, 26),
+                "左足", sway(4, 16, 17, 1.5, 12),
+                "左すね", sway(6, 0, -10, -1.5, 12),
+                "外套", sway(6, 8, -14, 5, 22),
+                "外套裾", sway(4, 0, -4, 9, 30));
     }
 
     /** 二足形態の歩行。左右の足と腕を交互に振る。 */
     static Animation knightWalk() {
         return animation("歩行", 20, true,
-                "右足", List.of(rot(0, 0, 0, 0), rot(5, -28, 0, 0), rot(10, 0, 0, 0),
-                        rot(15, 24, 0, 0), rot(20, 0, 0, 0)),
-                "左足", List.of(rot(0, 0, 0, 0), rot(5, 24, 0, 0), rot(10, 0, 0, 0),
-                        rot(15, -28, 0, 0), rot(20, 0, 0, 0)),
-                "右腕", List.of(rot(0, 0, 0, 0), rot(10, 14, 0, 0), rot(20, 0, 0, 0)),
-                "胴", List.of(move(0, 0, 0, 0), move(5, 0, 0.06, 0), move(10, 0, 0, 0),
-                        move(15, 0, 0.06, 0), move(20, 0, 0, 0)));
+                "右足", List.of(rot(0, 0, 0, -4), rot(5, -28, 0, -4), rot(10, 0, 0, -4),
+                        rot(15, 24, 0, -4), rot(20, 0, 0, -4)),
+                "右すね", List.of(rot(0, 26, 0, 3), rot(5, 8, 0, 3), rot(10, 4, 0, 3),
+                        rot(15, 16, 0, 3), rot(20, 26, 0, 3)),
+                "左足", List.of(rot(0, 0, 0, 4), rot(5, 24, 0, 4), rot(10, 0, 0, 4),
+                        rot(15, -28, 0, 4), rot(20, 0, 0, 4)),
+                "左すね", List.of(rot(0, 4, 0, -3), rot(5, 16, 0, -3), rot(10, 26, 0, -3),
+                        rot(15, 8, 0, -3), rot(20, 4, 0, -3)),
+                "右腕", stride(26, -10, -16, 6, 10),
+                "右前腕", stride(-58, 50, 0, -4, 10),
+                "槍", stride(4.6, 0, 18, 0, 10),
+                "左腕", List.of(rot(0, 4, 0, 10), rot(5, -20, 0, 10), rot(10, 4, 0, 10),
+                        rot(15, 24, 0, 10), rot(20, 4, 0, 10)),
+                "左前腕", stride(-26, 0, -6, -8, 10),
+                "胴", List.of(at(0, 0, 0, 0, 5, 0, 0), at(5, 0, 0.06, 0, 5, -4, 0),
+                        at(10, 0, 0, 0, 5, 0, 0), at(15, 0, 0.06, 0, 5, 4, 0),
+                        at(20, 0, 0, 0, 5, 0, 0)),
+                "外套", stride(20, 4, -4, 8, 8),
+                "外套裾", stride(14, 0, 0, 12, 12));
     }
 
     /**
@@ -667,26 +784,49 @@ public final class KnightDefinition {
      */
     static Animation centaurIdle() {
         return animation("待機", 40, true,
-                "人胴", List.of(move(0, 0, 0, 0), move(20, 0, 0.07, 0), move(40, 0, 0, 0)),
-                "頭", List.of(rot(0, 0, 0, 0), rot(10, 0, 12, 0), rot(30, 0, -12, 0),
-                        rot(40, 0, 0, 0)),
-                "右前足", List.of(rot(0, 0, 0, 0), rot(20, -6, 0, 0), rot(40, 0, 0, 0)),
-                "左前足", List.of(rot(0, 0, 0, 0), rot(20, 6, 0, 0), rot(40, 0, 0, 0)),
-                "右後足", List.of(rot(0, 0, 0, 0), rot(20, 6, 0, 0), rot(40, 0, 0, 0)),
-                "左後足", List.of(rot(0, 0, 0, 0), rot(20, -6, 0, 0), rot(40, 0, 0, 0)));
+                "人胴", List.of(move(0, 0, -0.08, 0), move(20, 0, -0.02, 0), move(40, 0, -0.08, 0)),
+                "頭", List.of(rot(0, 6, -10, 0), rot(10, 5, -2, 0), rot(30, 7, -20, 0),
+                        rot(40, 6, -10, 0)),
+                "右腕", sway(28, -6, -22, 3, 20),
+                "右前腕", sway(-62, 50, 0, -3, 22),
+                "槍", sway(14.9, 0, 6, 0, 20),
+                "左腕", sway(-4, 0, 14, -4, 18),
+                "左前腕", sway(-26, 0, -8, -3, 24),
+                "右前足", sway(-14, -10, -13, -2, 20),
+                "右前脛", sway(12, 0, 7, 2, 20),
+                "左前足", sway(-24, 10, 19, 2, 20),
+                "左前脛", sway(14, 0, -9, -2, 20),
+                "右後足", sway(20, 8, -14, 2, 20),
+                "右後脛", sway(-16, 0, 8, -2, 20),
+                "左後足", sway(10, -8, 14, -2, 20),
+                "左後脛", sway(-4, 0, -8, 2, 20),
+                "外套", sway(24, 8, -10, 5, 22),
+                "外套裾", sway(12, 0, -4, 9, 30),
+                "尾", sway(-8, 0, 0, 6, 16));
     }
 
     /** 四足形態の歩行。対角の足が同時に出る。 */
     static Animation centaurWalk() {
+        List<Animation.Keyframe> lead = List.of(rot(0, 0, 0, 0), rot(5, -30, 0, 0),
+                rot(10, 0, 0, 0), rot(15, 26, 0, 0), rot(20, 0, 0, 0));
+        List<Animation.Keyframe> trail = List.of(rot(0, 0, 0, 0), rot(5, 26, 0, 0),
+                rot(10, 0, 0, 0), rot(15, -30, 0, 0), rot(20, 0, 0, 0));
+        // 前へ振り出すあいだだけ膝を曲げ、蹄を地面から浮かせる
+        List<Animation.Keyframe> leadKnee = List.of(rot(0, 34, 0, 0), rot(5, 10, 0, 0),
+                rot(10, 0, 0, 0), rot(15, 12, 0, 0), rot(20, 34, 0, 0));
+        List<Animation.Keyframe> trailKnee = List.of(rot(0, 0, 0, 0), rot(5, 12, 0, 0),
+                rot(10, 34, 0, 0), rot(15, 10, 0, 0), rot(20, 0, 0, 0));
         return animation("歩行", 20, true,
-                "右前足", List.of(rot(0, 0, 0, 0), rot(5, -30, 0, 0), rot(10, 0, 0, 0),
-                        rot(15, 26, 0, 0), rot(20, 0, 0, 0)),
-                "左後足", List.of(rot(0, 0, 0, 0), rot(5, -30, 0, 0), rot(10, 0, 0, 0),
-                        rot(15, 26, 0, 0), rot(20, 0, 0, 0)),
-                "左前足", List.of(rot(0, 0, 0, 0), rot(5, 26, 0, 0), rot(10, 0, 0, 0),
-                        rot(15, -30, 0, 0), rot(20, 0, 0, 0)),
-                "右後足", List.of(rot(0, 0, 0, 0), rot(5, 26, 0, 0), rot(10, 0, 0, 0),
-                        rot(15, -30, 0, 0), rot(20, 0, 0, 0)));
+                "右前足", lead, "右前脛", leadKnee, "左後足", lead, "左後脛", leadKnee,
+                "左前足", trail, "左前脛", trailKnee, "右後足", trail, "右後脛", trailKnee,
+                "右腕", stride(28, -6, -20, 5, 10),
+                "右前腕", stride(-62, 50, 0, -4, 10),
+                "槍", stride(14.9, 0, 6, 0, 10),
+                "左腕", stride(6, 0, 12, 14, 10),
+                "左前腕", stride(-28, 0, -6, -8, 10),
+                "外套", stride(34, 4, -4, 8, 8),
+                "外套裾", stride(16, 0, 0, 12, 12),
+                "尾", stride(12, 0, 0, 10, 9));
     }
 
     // ------------------------------------------------------------ 段階
