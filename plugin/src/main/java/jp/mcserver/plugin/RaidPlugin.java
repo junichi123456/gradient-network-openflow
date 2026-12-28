@@ -176,8 +176,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                         MadKingBoss boss = new MadKingBoss(this, at);
                         boss.spawn();
                         active.add(boss);
-                        player.sendMessage("[v" + getPluginMeta().getVersion()
-                                + "] 覇権の狂王を召喚しました（参加人数 "
+                        player.sendMessage("覇権の狂王を召喚しました（参加人数 "
                                 + boss.participants() + " / 体力 " + boss.maxHealth()
                                 + "）。体力70%と35%で戦場が作り変わります");
                         if (!RaidArena.isArena(player.getLocation())) {
@@ -189,15 +188,13 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                         HollowGuardBoss boss = new HollowGuardBoss(this, player.getLocation());
                         boss.spawn();
                         active.add(boss);
-                        player.sendMessage("[v" + getPluginMeta().getVersion()
-                                + "] 虚刃の衛士を召喚しました（体力66%から特殊系統が解禁されます）");
+                        player.sendMessage("虚刃の衛士を召喚しました（体力66%から特殊系統が解禁されます）");
                     }
                     default -> {
                         KnightBoss boss = new KnightBoss(this, player.getLocation());
                         boss.spawn();
                         active.add(boss);
-                        player.sendMessage("[v" + getPluginMeta().getVersion()
-                                + "] 騎士型を召喚しました（参加人数 "
+                        player.sendMessage("騎士型を召喚しました（参加人数 "
                                 + boss.participants() + " / 体力 " + boss.maxHealth() + "）");
                     }
                 }
