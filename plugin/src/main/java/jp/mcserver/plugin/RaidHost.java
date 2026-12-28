@@ -469,9 +469,7 @@ final class RaidHost implements Listener {
     private void showArena(Player player) {
         World world = RaidArena.world(plugin);
         if (world == null) {
-            player.sendMessage("§c会場（ワールド " + RaidArena.WORLD + "）が読み込めません");
-            player.sendMessage("§7サーバーの直下に " + RaidArena.WORLD
-                    + " フォルダを置いて再起動してください");
+            player.sendMessage("§c会場を用意できませんでした。サーバーのログを確認してください");
             return;
         }
         player.sendMessage("§6会場 §f" + world.getName() + "（難易度 "

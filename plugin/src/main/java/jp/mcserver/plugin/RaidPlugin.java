@@ -115,6 +115,8 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(RaidArena.guard(), this);
         // 狂王が置いた城壁と高台。前回の異常終了で残っていれば片付ける
         getServer().getPluginManager().registerEvents(fieldBlocks, this);
+        // 会場でログアウトした人が元の場所へ戻れるよう、あれば先に読み込んでおく
+        RaidArena.preload(this);
         fieldBlocks.recover();
         host.start();
         // 地下鉄インフラ（rail_infra_spec.md）。レイドとは独立な別系統
