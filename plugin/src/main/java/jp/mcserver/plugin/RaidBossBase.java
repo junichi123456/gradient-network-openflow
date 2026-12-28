@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 import jp.mcserver.core.Raid;
 import jp.mcserver.core.raid.Animation;
+import jp.mcserver.core.raid.Facing;
 import jp.mcserver.core.raid.GoldenAxe;
 import jp.mcserver.core.raid.MotionSelector;
 import jp.mcserver.core.raid.MotionSpec;
@@ -91,6 +92,10 @@ abstract class RaidBossBase implements RaidBoss {
     /** 減速中でも歩みが遅くなりすぎて終わらない、という事態を防ぐ下限（度/更新）。 */
     private static final double TURN_MIN_STEP_DEGREES = 2.0;
 
+    /** 回旋から突進へ切り返すときの、1回の姿勢更新で回れる角度（度）と寄せる割合。 */
+    private static final double CUT_TURN_DEGREES = 30.0;
+    private static final double CUT_TURN_RATIO = 0.6;
+
     private static final double FALL_GRAVITY = 0.08;
     private static final double FALL_MAX = 1.5;
 
@@ -137,6 +142,10 @@ abstract class RaidBossBase implements RaidBoss {
     private final Map<Integer, Set<UUID>> struckByWindow = new HashMap<>();
 
     private double bodyYaw;
+    /** 回旋で走っている向き（度）。回旋していないときは null。 */
+    private Double travelYaw;
+    /** 直前の姿勢更新で使った {@link #travelYaw}。 */
+    private Double facedTravelYaw;
     private double orbitStartAngle;
     private double orbitStartRadius;
     private boolean interrupted;
@@ -335,6 +344,8 @@ abstract class RaidBossBase implements RaidBoss {
     private void enter(State next) {
         state = next;
         stateTick = 0;
+        travelYaw = null;
+        facedTravelYaw = null;
         transition.begin(lastPose);
         if (next == State.RETURN) {
             returnWalkTarget = RETURN_WALK_MIN_TICKS
@@ -358,7 +369,7 @@ abstract class RaidBossBase implements RaidBoss {
         Map<String, Transform> pose = transition.apply(sampled, BossRig.UPDATE_INTERVAL,
                 rig::baseRotation);
         lastPose = new HashMap<>(pose);
-        rig.applyMotion(pose, turnToward(yawToTarget()), interpolationTicks);
+        rig.applyMotion(pose, turnBody(), interpolationTicks);
     }
 
     /** 相手へ歩み寄る。密着までは踏み込まない（{@link Tuning#standoffBlocks()} で止まる）。 */
@@ -469,7 +480,9 @@ abstract class RaidBossBase implements RaidBoss {
         motion.leap().ifPresent(leap -> runLeap(leap, tick));
         motion.charge().ifPresent(run -> runCharge(run, tick));
         motion.orbit().ifPresent(orbit -> {
-            if (tick <= orbit.ticks()) {
+            if (tick > orbit.ticks()) {
+                travelYaw = null;
+            } else {
                 orbitStep(orbit);
                 if (tick % 4 == 0) {
                     trail();
@@ -1216,6 +1229,11 @@ abstract class RaidBossBase implements RaidBoss {
         Location next = rig.origin().clone();
         next.setX(stage.centerX() + Math.cos(angle) * current);
         next.setZ(stage.centerZ() + Math.sin(angle) * current);
+        double dx = next.getX() - rig.origin().getX();
+        double dz = next.getZ() - rig.origin().getZ();
+        if (dx * dx + dz * dz > 1e-6) {
+            travelYaw = Facing.of(dx, dz);
+        }
         rig.moveTo(grounded(next));
     }
 
@@ -1328,28 +1346,31 @@ abstract class RaidBossBase implements RaidBoss {
      * 敷いて確実に収束させる。
      */
     private double turnToward(double target) {
-        double delta = normalizeDegrees(target - bodyYaw);
-        if (Math.abs(delta) <= TURN_MIN_STEP_DEGREES) {
-            bodyYaw = normalizeDegrees(bodyYaw + delta);
-            return bodyYaw;
-        }
-        double eased = delta * TURN_DECELERATION_RATIO;
-        double magnitude = Math.max(TURN_MIN_STEP_DEGREES,
-                Math.min(Math.abs(eased), tuning.maxTurnDegrees()));
-        double step = Math.copySign(magnitude, delta);
-        bodyYaw = normalizeDegrees(bodyYaw + step);
+        bodyYaw = Facing.toward(bodyYaw, target, tuning.maxTurnDegrees(), TURN_MIN_STEP_DEGREES,
+                TURN_DECELERATION_RATIO);
         return bodyYaw;
     }
 
+    /** いま体を向けるべき方へ、1回の姿勢更新ぶん回す。 */
+    private double turnBody() {
+        if (travelYaw != null) {
+            double before = facedTravelYaw == null ? travelYaw : facedTravelYaw;
+            facedTravelYaw = travelYaw;
+            bodyYaw = Facing.follow(bodyYaw, travelYaw, before, tuning.maxTurnDegrees(),
+                    TURN_MIN_STEP_DEGREES, TURN_DECELERATION_RATIO);
+            return bodyYaw;
+        }
+        if (state == State.MOTION && motion.orbit().isPresent()) {
+            // 回旋から突進へは、走りながら鋭く切り返す。ふだんの速さで回ると横滑りして見える
+            bodyYaw = Facing.toward(bodyYaw, yawToTarget(), CUT_TURN_DEGREES,
+                    TURN_MIN_STEP_DEGREES, CUT_TURN_RATIO);
+            return bodyYaw;
+        }
+        return turnToward(yawToTarget());
+    }
+
     private static double normalizeDegrees(double degrees) {
-        double folded = degrees % 360;
-        if (folded > 180) {
-            folded -= 360;
-        }
-        if (folded < -180) {
-            folded += 360;
-        }
-        return folded;
+        return Facing.normalize(degrees);
     }
 
     private double roll(MotionSpec.Damage damage) {

@@ -40,6 +40,7 @@ public final class DuelPortTests {
         ground(check, bosses.keySet());
         transitions(check, bosses.keySet());
         variants(check);
+        orbitFacing(check);
     }
 
     // ------------------------------------------------------------ 原作との一致
@@ -337,6 +338,52 @@ public final class DuelPortTests {
             }
         }
         check.accept("見た目の方式を変えても槍の軌道は変わらない", same);
+    }
+
+    /** 回旋では、相手ではなく走っている向きへ体を向ける。 */
+    private static void orbitFacing(BiConsumer<String, Boolean> check) {
+        var orbit = KnightDefinition.boss().phases().get(1).motion("回旋突進").orbit()
+                .orElseThrow();
+        double radius = orbit.diameterBlocks() / 2;
+        double start = 8;
+        double entryTicks = (radius - start) / orbit.speedAfter(0);
+        // 走り出しは、進む向きと正反対を向いているところから
+        double yaw = 180;
+        Double before = null;
+        double worst = 0;
+        double fastest = 0;
+        double x = start;
+        double z = 0;
+        for (int tick = 1; tick <= orbit.ticks(); tick++) {
+            double angle = orbit.angleAfter(tick);
+            double r = start + (radius - start) * Math.min(1, tick / entryTicks);
+            double nx = Math.cos(angle) * r;
+            double nz = Math.sin(angle) * r;
+            double heading = Facing.of(nx - x, nz - z);
+            x = nx;
+            z = nz;
+            if (tick % 2 != 0) {
+                continue;
+            }
+            double next = Facing.follow(yaw, heading, before == null ? heading : before,
+                    15, 2, 0.3);
+            fastest = Math.max(fastest, Math.abs(Facing.normalize(next - yaw)));
+            yaw = next;
+            before = heading;
+            if (tick > entryTicks + 30) {
+                worst = Math.max(worst, Math.abs(Facing.normalize(heading - yaw)));
+            }
+        }
+        check.accept(String.format("回旋に乗ったあとは進行方向を向き続ける（ずれは最大 %.1f度）",
+                worst), worst < 1);
+        check.accept("回旋中の向き直りは1回の更新で15度を超えない", fastest <= 15 + 1e-9);
+        // 傾きは旋回の内側へ。進行方向を向くと、中心は右（−X）にある
+        var phase = KnightDefinition.boss().phases().get(1);
+        double head = Skeleton.placements(phase.rig().orElseThrow(),
+                        phase.motion("回旋突進").animation(), 150).stream()
+                .filter(placed -> placed.part().equals("頭")).findFirst().orElseThrow()
+                .translation().x();
+        check.accept("回旋中は旋回の内側へ体を傾ける", head < -0.5);
     }
 
     // ------------------------------------------------------------ 補助
