@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * 姿勢のつなぎ（§12.6）。
@@ -69,6 +70,15 @@ public final class PoseTransition {
      * @param elapsedTicks 前回の呼び出しからの経過 tick
      */
     public Map<String, Transform> apply(Map<String, Transform> target, int elapsedTicks) {
+        return apply(target, elapsedTicks, part -> Vec3.ZERO);
+    }
+
+    /**
+     * @param base 部位の基準の回転。姿勢の角は基準に足して使うため、
+     *             最短の回り方を求めるにはこれが要る
+     */
+    public Map<String, Transform> apply(Map<String, Transform> target, int elapsedTicks,
+                                        Function<String, Vec3> base) {
         if (!running) {
             return target;
         }
@@ -81,7 +91,9 @@ public final class PoseTransition {
         for (String part : parts) {
             Transform start = from.getOrDefault(part, Transform.IDENTITY);
             Transform end = target.getOrDefault(part, Transform.IDENTITY);
-            blended.put(part, start.lerp(end, ratio));
+            blended.put(part, new Transform(start.translation().lerp(end.translation(), ratio),
+                    Angles.blend(start.rotationDeg(), end.rotationDeg(), base.apply(part), ratio),
+                    start.scale().lerp(end.scale(), ratio)));
         }
         if (elapsed >= durationTicks) {
             running = false;

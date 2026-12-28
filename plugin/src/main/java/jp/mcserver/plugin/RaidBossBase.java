@@ -350,13 +350,15 @@ abstract class RaidBossBase implements RaidBoss {
         for (String part : animation.animatedParts()) {
             sampled.put(part, animation.sample(part, totalTick));
         }
-        applyPose(sampled);
+        applyPose(sampled, BossRig.UPDATE_INTERVAL);
     }
 
-    private void applyPose(Map<String, Transform> sampled) {
-        Map<String, Transform> pose = transition.apply(sampled, BossRig.UPDATE_INTERVAL);
+    /** @param interpolationTicks 描画側がこの姿勢へ移るのにかける時間 */
+    private void applyPose(Map<String, Transform> sampled, int interpolationTicks) {
+        Map<String, Transform> pose = transition.apply(sampled, BossRig.UPDATE_INTERVAL,
+                rig::baseRotation);
         lastPose = new HashMap<>(pose);
-        rig.applyMotion(pose, turnToward(yawToTarget()));
+        rig.applyMotion(pose, turnToward(yawToTarget()), interpolationTicks);
     }
 
     /** 相手へ歩み寄る。密着までは踏み込まない（{@link Tuning#standoffBlocks()} で止まる）。 */
@@ -446,12 +448,22 @@ abstract class RaidBossBase implements RaidBoss {
         Animation animation = motion.animation();
         int tick = stateTick;
 
-        if (tick % BossRig.UPDATE_INTERVAL == 0) {
+        boolean scheduled = tick % BossRig.UPDATE_INTERVAL == 0;
+        // 振っているあいだだけ毎tick送る。更新間隔のままだと、速い振りが1回の更新で
+        // 半回転を超え、描画側が近道（逆回り）で補間してしまう
+        boolean swinging = motion.swingingAt(tick);
+        if (scheduled || swinging) {
             Map<String, Transform> sampled = new HashMap<>();
             for (String part : animation.animatedParts()) {
                 sampled.put(part, animation.sample(part, tick));
             }
-            applyPose(sampled);
+            if (scheduled) {
+                applyPose(sampled, swinging ? 1 : BossRig.UPDATE_INTERVAL);
+            } else {
+                // 間の更新では向きを変えない。変えると振りのあいだだけ倍の速さで追尾する
+                lastPose = new HashMap<>(sampled);
+                rig.applyMotion(sampled, bodyYaw, 1);
+            }
         }
 
         motion.leap().ifPresent(leap -> runLeap(leap, tick));
@@ -674,6 +686,8 @@ abstract class RaidBossBase implements RaidBoss {
         if (stateTick % 2 == 0) {
             swingEffect(weapon);
         }
+        List<Location> path = rig.sweptPointsOf(window.part(), motion.animation(), stateTick,
+                bodyYaw);
         Set<UUID> alreadyHit = struckByWindow.computeIfAbsent(index, key -> new HashSet<>());
         for (Player player : rig.origin().getWorld().getPlayers()) {
             if (player.isDead() || player.getGameMode().name().equals("SPECTATOR")) {
@@ -683,7 +697,7 @@ abstract class RaidBossBase implements RaidBoss {
             if (!stage.contains(at.getX(), at.getZ())) {
                 continue;
             }
-            if (!withinWeapon(weapon, at)) {
+            if (!withinWeapon(path, at)) {
                 continue;
             }
             if (!alreadyHit.add(player.getUniqueId())) {

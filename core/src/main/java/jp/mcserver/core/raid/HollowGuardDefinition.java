@@ -1,7 +1,6 @@
 package jp.mcserver.core.raid;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -15,7 +14,7 @@ import java.util.Optional;
  * {@link SwordRain}・{@link SpatialSlash}・{@link GroundSpike}・{@link GrandWhirl} の
  * 4クラスが持ち、駆動は plugin 側（{@code HollowGuardBoss} の {@code tickSpecial()}）が行う。
  *
- * <p><b>第一・第二・第三の3形態</b>を持つ。第二形態は実体3種に加えて特殊系統が解禁され、
+ * <p><b>第一・第二・第三の3形態</b>を持つ。第二形態は実体の技に加えて特殊系統が解禁され、
  * 第三形態では特殊4種それぞれに金のオノが1本ずつ（全域大旋回だけは別の式で）加わる
  * （{@link GoldenAxe}）。
  */
@@ -235,28 +234,28 @@ public final class HollowGuardDefinition {
         var behavior = new RaidSpecies.Behavior(PHYSICAL_IDLE_TICKS, 20, MOVE_SPEED,
                 idle(), walk());
         return new RaidSpecies.Phase("第一形態", 100,
-                List.of(throwSweep(), upper(), shieldMash()),
+                physicalMotions(),
                 "実体の大剣のみ。特殊系統（浮遊する剣）は未解禁",
                 null, behavior, rig());
     }
 
     /**
-     * 第二形態（体力66%以下）。実体3種はそのまま、**特殊系統（浮遊する剣）が解禁される**
+     * 第二形態（体力66%以下）。実体の技はそのまま、**特殊系統（浮遊する剣）が解禁される**
      * （§2「段階構成」）。特殊系統のモーションそのものは {@code MotionSpec} を使わず、
      * plugin 側の並行した状態機械（{@code tickSpecial()}）が駆動する——ここでの違いは
-     * 段階の閾値だけであり、実体3種の内容は第一形態と同じである。
+     * 段階の閾値だけであり、実体の技の内容は第一形態と同じである。
      */
     public static RaidSpecies.Phase phaseTwo() {
         var behavior = new RaidSpecies.Behavior(PHYSICAL_IDLE_TICKS, 20, MOVE_SPEED,
                 idle(), walk());
         return new RaidSpecies.Phase("第二形態", 66,
-                List.of(throwSweep(), upper(), shieldMash()),
+                physicalMotions(),
                 "実体の大剣 + 浮遊する剣。特殊系統（弾幕）が解禁",
                 null, behavior, rig());
     }
 
     /**
-     * 第三形態（体力33%以下）。実体3種・特殊系統は第二形態のまま、**特殊4種それぞれに
+     * 第三形態（体力33%以下）。実体の技・特殊系統は第二形態のまま、**特殊4種それぞれに
      * 金のオノが加わる**（{@link GoldenAxe}）。降り注ぐ刃・空間斬撃・串刺しはそれぞれの技の
      * 発動ごとに1本、全域大旋回だけは並び（金・銅・鉄・ダイヤモンド・ネザライト）に
      * オノが加わって周期が5→6になるぶん本数も増える（{@link GrandWhirl#totalCount}）。
@@ -266,38 +265,59 @@ public final class HollowGuardDefinition {
         var behavior = new RaidSpecies.Behavior(PHYSICAL_IDLE_TICKS, 20, MOVE_SPEED,
                 idle(), walk());
         return new RaidSpecies.Phase("第三形態", 33,
-                List.of(throwSweep(), upper(), shieldMash()),
+                physicalMotions(),
                 "実体の大剣 + 浮遊する剣・斧。特殊4種すべてに金のオノが加わる",
                 null, behavior, rig());
     }
 
     // ------------------------------------------------------------ モーション
 
-    /** 攻撃の軌道を決めたときの右腕の付け根。見た目の {@link #ARM_X} より外にある。 */
-    private static final Transform SWING_SHOULDER = pos(-0.90, 0.35, 0);
+    /** 実体の大剣の技。3形態で共通である。 */
+    private static List<MotionSpec> physicalMotions() {
+        return List.of(throwSweep(), upper(), shieldMash(), greatCleave(), twinMoon(),
+                skyWheel(), phantomDash(), tripleSlash());
+    }
 
-    /** 剣の軌道は変えずに、剣を握る腕を肩から繋ぎ直す。 */
-    private static Animation grip(Animation animation) {
-        return ArmSolver.attach(rig(), animation, "胴", "右腕", "右前腕", "剣", SWING_SHOULDER);
+    /** 幻影剣の騎士（格闘ゲーム版）の動きを骨格へ移す。 */
+    private static DuelRig duel() {
+        return new DuelRig(rig(), DuelPose.Style.SWORD);
+    }
+
+    private static DuelScript script() {
+        return new DuelScript(DuelPose.Style.SWORD);
+    }
+
+    /** その場で踏ん張って打つ技。 */
+    private static Animation planted(String name, DuelScript script) {
+        return duel().bake(name, script, tick -> DuelRig.Footing.PLANTED);
+    }
+
+    /** 台本の {@code index} 番目の振りに合わせた、剣の判定区間。 */
+    private static MotionSpec.DamageWindow swordWindow(DuelScript script, int index,
+                                                       MotionSpec.Damage damage) {
+        int[] window = script.window(index);
+        return new MotionSpec.DamageWindow("剣", window[0], window[1], damage);
+    }
+
+    private static MotionSpec strike(Animation animation, List<MotionSpec.DamageWindow> windows,
+                                     Optional<MotionSpec.Charge> advance,
+                                     Optional<MotionSpec.Knockback> knockback, boolean tracks,
+                                     MotionSpec.Usage usage) {
+        return new MotionSpec(animation.name(), animation,
+                MotionSpec.Idle.of(PHYSICAL_IDLE_TICKS), Optional.empty(), windows,
+                Optional.empty(), advance, Optional.empty(), knockback, Optional.empty(),
+                tracks, usage);
     }
 
     /**
-     * 投げ払い。大剣をほぼ一回転（300度）振り回し、周囲を一掃する薙ぎ払い。
+     * 投げ払い。大剣を右へ大きく引き、体ごと一回転しながら周囲を一掃する。
      *
-     * <p>Y回転を −150 度から +150 度へ<b>数値のまま</b>動かすことで、0度（正面）を経由する
-     * 300度の弧を描く。騎士型のなぎ払い（240度・8tick）より大きく、長い分だけ時間も取る。
+     * <p>「横薙ぎ」に一回転を重ねてある。剣は1周半ほど回り、背後にも当たる。
      */
     static MotionSpec throwSweep() {
-        var damage = new MotionSpec.Damage(24, 30);
-        Animation animation = animation("投げ払い", 34, false,
-                "胴", List.of(rot(0, 0, 0, 0), rot(10, 0, -15, 0, SET),
-                        rot(28, 0, 15, 0, STRIKE), rot(34, 0, 0, 0)),
-                "右腕", List.of(rot(0, 0, 0, 0), rot(10, 0, -150, 0, SET),
-                        rot(28, 0, 150, 0, STRIKE), rot(34, 0, 0, 0)));
-        return new MotionSpec("投げ払い", Bracing.biped(grip(animation)), MotionSpec.Idle.of(PHYSICAL_IDLE_TICKS),
-                Optional.empty(),
-                List.of(new MotionSpec.DamageWindow("剣", 10, 28, damage)),
-                Optional.empty(), Optional.empty(), Optional.empty(),
+        DuelScript script = script().spin(10, DuelMove.SWORD_FTILT, 1, 7).recover(3, 12);
+        return strike(planted("投げ払い", script),
+                List.of(swordWindow(script, 0, new MotionSpec.Damage(24, 30))),
                 Optional.empty(), Optional.empty(), false,
                 MotionSpec.Usage.crowd(6.0, 1, 25, 60));
     }
@@ -305,22 +325,16 @@ public final class HollowGuardDefinition {
     /**
      * アッパー。2ブロック前進しながら大剣を下から上へ振り上げる。強いノックバック。
      *
-     * <p>前進は {@link MotionSpec.Charge} を流用する。加速はせず、8tick（振り上げの区間）で
+     * <p>前進は {@link MotionSpec.Charge} を流用する。加速はせず、振り上げの区間で
      * ちょうど2ブロック進む一定速度にしてある。突進のような「止まらない」性質は持たない
      * （このモーションに {@link MotionSpec.Parry} は無い）。
      */
     static MotionSpec upper() {
-        var damage = new MotionSpec.Damage(26, 32);
-        var advance = MotionSpec.Charge.steady(8, 5.0, 2.0);
-        Animation animation = animation("アッパー", 22, false,
-                "右腕", List.of(rot(0, 0, 0, 0), rot(8, 50, 0, 0, SET),
-                        rot(16, -70, 0, 0, STRIKE), rot(22, -10, 0, 0)));
-        return new MotionSpec("アッパー", Bracing.biped(grip(animation)), MotionSpec.Idle.of(PHYSICAL_IDLE_TICKS),
-                Optional.empty(),
-                List.of(new MotionSpec.DamageWindow("剣", 8, 16, damage)),
-                Optional.empty(),
-                Optional.of(advance), Optional.empty(),
-                Optional.of(new MotionSpec.Knockback(2.5, 4.0)), Optional.empty(), false,
+        DuelScript script = script().strike(10, DuelMove.SWORD_UTILT).recover(3, 8);
+        var advance = MotionSpec.Charge.steady(10, 13.4, 2.0);
+        return strike(planted("アッパー", script),
+                List.of(swordWindow(script, 0, new MotionSpec.Damage(26, 32))),
+                Optional.of(advance), Optional.of(new MotionSpec.Knockback(2.5, 4.0)), false,
                 MotionSpec.Usage.at(0, 5.0, 30, 50));
     }
 
@@ -332,78 +346,106 @@ public final class HollowGuardDefinition {
      * 盾のように機能し、それ自体が判定源として当たったプレイヤーを押し出す。
      */
     static MotionSpec shieldMash() {
-        var damage = new MotionSpec.Damage(10, 14);
-        var advance = MotionSpec.Charge.steady(6, 7.0, 5.0);
-        int chargeEnd = advance.endTick();
-        Animation animation = animation("シールドマッシュ", chargeEnd + 6, false,
-                "右腕", List.of(rot(0, 0, 0, 0), rot(6, 0, 0, -80, SET),
-                        rot(chargeEnd, 0, 0, -80, HOLD), rot(chargeEnd + 6, 0, 0, 0)));
-        return new MotionSpec("シールドマッシュ", Bracing.running(grip(animation), false, 6, chargeEnd),
-                MotionSpec.Idle.of(PHYSICAL_IDLE_TICKS),
-                Optional.empty(),
-                List.of(new MotionSpec.DamageWindow("剣", 6, chargeEnd, damage)),
-                Optional.empty(),
-                Optional.of(advance), Optional.empty(),
-                Optional.of(new MotionSpec.Knockback(0.5, 6.0)), Optional.empty(), false,
+        var advance = MotionSpec.Charge.steady(10, 7.0, 5.0);
+        int end = advance.endTick();
+        DuelPose shield = DuelPose.Style.SWORD.base.with("hy 0.86 lean 12 tw 20 gx 0.55 gy 1.25 "
+                + "gz 0.3 wa 82 wz 0 lx 0.45 ly 1.35 lz -0.2 rx -0.42 kx 0.36");
+        DuelScript script = script().ready(10, shield).hold(end).recover(0, 8);
+        Animation animation = duel().bake("シールドマッシュ", script,
+                tick -> KnightDefinition.running(tick, 10, end,
+                        KnightDefinition.WALK_STRIDE_TICKS));
+        return strike(animation, List.of(new MotionSpec.DamageWindow("剣", 10, end,
+                        new MotionSpec.Damage(10, 14))),
+                Optional.of(advance), Optional.of(new MotionSpec.Knockback(0.5, 6.0)), false,
                 MotionSpec.Usage.at(2.0, 8.0, 20, 70));
+    }
+
+    /**
+     * 巨剣断。大剣を背へ担いで1秒溜め、踏み込みながら叩きつける。
+     *
+     * <p>実体の技では最も重い。縦の振りなので、<b>左右どちらへ動いても外れる。</b>
+     */
+    static MotionSpec greatCleave() {
+        DuelScript script = script().strike(20, DuelMove.SWORD_FSMASH).recover(6, 14);
+        return strike(planted("巨剣断", script),
+                List.of(swordWindow(script, 0, new MotionSpec.Damage(30, 36))),
+                Optional.empty(), Optional.of(new MotionSpec.Knockback(1.0, 5.0)), false,
+                MotionSpec.Usage.at(1.5, 7.0, 15, 120));
+    }
+
+    /** 双月。低く構え、大剣を水平に伸ばしたまま体ごと2回転する。背後にも当たる。 */
+    static MotionSpec twinMoon() {
+        DuelScript script = script()
+                .spin(14, DuelMove.SWORD_DSMASH, 2, KnightDefinition.SPIN_TICKS).recover(2, 12);
+        return strike(planted("双月", script),
+                List.of(swordWindow(script, 0, new MotionSpec.Damage(22, 28))),
+                Optional.empty(), Optional.of(new MotionSpec.Knockback(1.0, 4.5)), false,
+                MotionSpec.Usage.at(0, 6.0, 15, 120));
+    }
+
+    /**
+     * 天輪。沈み込んでから、足元から頭上を越えて背後まで大きな円を描いて斬り上げる。
+     *
+     * <p>当たると高く打ち上げる。前後には広いが<b>横には狭い</b>。
+     */
+    static MotionSpec skyWheel() {
+        DuelScript script = script().strike(14, DuelMove.SWORD_USMASH).recover(4, 10);
+        return strike(planted("天輪", script),
+                List.of(swordWindow(script, 0, new MotionSpec.Damage(24, 30))),
+                Optional.empty(), Optional.of(new MotionSpec.Knockback(4.0, 1.5)), false,
+                MotionSpec.Usage.at(0, 4.5, 15, 100));
+    }
+
+    /**
+     * 幻影斬。剣を後ろへ引いて溜め、6ブロックを一気に詰めて斬り抜ける。
+     *
+     * <p>原作では姿を消して現れる技だが、表示と当たり判定を消さずに<b>高速の踏み込み</b>で表す。
+     * 踏み込む向きは溜めの終わりに決まり、途中では曲がらない。
+     */
+    static MotionSpec phantomDash() {
+        DuelScript script = script().strike(14, DuelMove.SWORD_SSPECIAL).recover(4, 12);
+        var advance = MotionSpec.Charge.steady(14, 30.0, 6.0);
+        Animation animation = duel().bake("幻影斬", script,
+                tick -> KnightDefinition.running(tick, 14, advance.endTick() - 2,
+                        KnightDefinition.CHARGE_STRIDE_TICKS));
+        return strike(animation,
+                List.of(swordWindow(script, 0, new MotionSpec.Damage(22, 28))),
+                Optional.of(advance), Optional.of(new MotionSpec.Knockback(0.5, 4.0)), false,
+                MotionSpec.Usage.at(4.5, 10.5, 25, 120));
+    }
+
+    /** 袈裟三連。袈裟斬り → 逆袈裟 → 大上段の振り下ろし。相手を向き続ける。 */
+    static MotionSpec tripleSlash() {
+        DuelScript script = script().strike(12, DuelMove.SWORD_JAB).hold(15)
+                .strike(26, DuelMove.SWORD_JAB2).hold(29)
+                .strike(42, DuelMove.SWORD_JAB3).recover(3, 10);
+        return strike(planted("袈裟三連", script),
+                List.of(swordWindow(script, 0, MotionSpec.Damage.of(9)),
+                        swordWindow(script, 1, MotionSpec.Damage.of(9)),
+                        swordWindow(script, 2, MotionSpec.Damage.of(14))),
+                Optional.empty(), Optional.empty(), true, MotionSpec.Usage.at(0, 6.0, 25, 90));
     }
 
     // ------------------------------------------------------------ 待機と歩行
 
-    /**
-     * <b>胴・頭だけの直立では機械的に見えるため、腕（剣ごと）と両足にも体重移動を
-     * 足した</b>（実機の指摘「待機モーションを生物らしく」を受けて追加）。
-     * ピークのtickを胴20・頭20・腕14/28・足10/30とずらし、全身が1つの時計に
-     * きっちり同期して動く不自然さを避けている。剣は右腕の子なので、腕の揺れが
-     * そのまま剣先のわずかな震えとして伝わる。
-     */
+    /** 待機。剣陣だけは体と別に、ゆっくり漂わせる。 */
     static Animation idle() {
-        Animation stance = animation("待機", 40, true,
-                "胴", List.of(rot(0, 3, 6, 0), rot(20, 0, 6, 0), rot(40, 3, 6, 0)),
-                "頭", List.of(rot(0, 4, -4, 0), rot(20, 5, 4, 0), rot(40, 4, -4, 0)),
-                "右腕", KnightDefinition.sway(8, 0, -24, 2, 14),
-                "右前腕", KnightDefinition.sway(-18, -90, 0, -2, 18),
-                // 刃の広い面を正面へ向ける（柄まわりに90度ひねる）
-                "剣", KnightDefinition.sway(0, 90, 38, 1.5, 18),
-                "左腕", KnightDefinition.sway(8, 0, 22, -3, 16),
-                "左前腕", KnightDefinition.sway(-30, 0, -6, -4, 22),
-                "右足", KnightDefinition.sway(-8, -12, -13, -1.5, 30),
-                "右すね", KnightDefinition.sway(8, 0, 7, 1.5, 30),
-                "左足", KnightDefinition.sway(4, 14, 13, 1.5, 10),
-                "左すね", KnightDefinition.sway(3, 0, -7, -1.5, 10),
-                "外套", KnightDefinition.sway(4, 0, 0, 5, 22),
-                "外套裾", KnightDefinition.sway(4, 0, 0, 8, 30));
+        Animation stance = KnightDefinition.stance(duel(), DuelPose.Style.SWORD);
         // 剣陣は描いたモデルのときだけ骨格にある
         return authoredModels
-                ? stance.with(Map.of("剣陣",
-                        List.of(sway(0, 0.10, 0), sway(20, -0.10, 3), sway(40, 0.10, 0))))
+                ? stance.replacing(Map.of("剣陣",
+                        List.of(drift(0, 0.10, 0), drift(20, -0.10, 3), drift(40, 0.10, 0))))
                 : stance;
     }
 
     /** 上下に漂うキーフレーム。 */
-    private static Animation.Keyframe sway(int tick, double y, double yaw) {
+    private static Animation.Keyframe drift(int tick, double y, double yaw) {
         return new Animation.Keyframe(tick,
                 new Transform(new Vec3(0, y, 0), new Vec3(0, yaw, 0), Vec3.ONE));
     }
 
     static Animation walk() {
-        return animation("歩行", 20, true,
-                "右足", List.of(rot(0, 0, 0, -5), rot(5, -24, 0, -5), rot(10, 0, 0, -5),
-                        rot(15, 24, 0, -5), rot(20, 0, 0, -5)),
-                "右すね", List.of(rot(0, 24, 0, 4), rot(5, 8, 0, 4), rot(10, 4, 0, 4),
-                        rot(15, 14, 0, 4), rot(20, 24, 0, 4)),
-                "左足", List.of(rot(0, 0, 0, 5), rot(5, 24, 0, 5), rot(10, 0, 0, 5),
-                        rot(15, -24, 0, 5), rot(20, 0, 0, 5)),
-                "左すね", List.of(rot(0, 4, 0, -4), rot(5, 14, 0, -4), rot(10, 24, 0, -4),
-                        rot(15, 8, 0, -4), rot(20, 4, 0, -4)),
-                "右腕", KnightDefinition.stride(8, 0, -24, 4, 10),
-                "右前腕", KnightDefinition.stride(-18, -90, 0, -2, 10),
-                "剣", KnightDefinition.stride(0, 90, 36, 2, 10),
-                "左腕", List.of(rot(0, 4, 0, 18), rot(5, -20, 0, 18), rot(10, 4, 0, 18),
-                        rot(15, 24, 0, 18), rot(20, 4, 0, 18)),
-                "左前腕", KnightDefinition.stride(-26, 0, -6, -6, 10),
-                "外套", KnightDefinition.stride(18, 0, 0, 8, 8),
-                "外套裾", KnightDefinition.stride(12, 0, 0, 12, 12));
+        return KnightDefinition.gait(duel(), DuelPose.Style.SWORD);
     }
 
     // ------------------------------------------------------------ 補助（KnightDefinition と同じ形）
@@ -419,29 +461,5 @@ public final class HollowGuardDefinition {
     private static Transform posRot(double x, double y, double z,
                                     double rx, double ry, double rz) {
         return new Transform(new Vec3(x, y, z), new Vec3(rx, ry, rz), Vec3.ONE);
-    }
-
-    private static final Animation.Easing STRIKE = Animation.Easing.EASE_IN;
-    private static final Animation.Easing SET = Animation.Easing.EASE_OUT;
-    private static final Animation.Easing HOLD = Animation.Easing.LINEAR;
-
-    private static Animation.Keyframe rot(int tick, double x, double y, double z) {
-        return new Animation.Keyframe(tick, new Transform(Vec3.ZERO, new Vec3(x, y, z), Vec3.ONE));
-    }
-
-    private static Animation.Keyframe rot(int tick, double x, double y, double z,
-                                          Animation.Easing easing) {
-        return rot(tick, x, y, z).with(easing);
-    }
-
-    private static Animation animation(String name, int duration, boolean loop,
-                                       Object... trackPairs) {
-        Map<String, List<Animation.Keyframe>> tracks = new LinkedHashMap<>();
-        for (int i = 0; i < trackPairs.length; i += 2) {
-            @SuppressWarnings("unchecked")
-            List<Animation.Keyframe> keys = (List<Animation.Keyframe>) trackPairs[i + 1];
-            tracks.put((String) trackPairs[i], keys);
-        }
-        return new Animation(name, duration, loop, tracks);
     }
 }

@@ -2409,6 +2409,11 @@ public final class CoreTests {
                         .map(w -> w.damage().min()).toList()
                         .equals(List.of(10.0, 14.0, 11.0, 16.0)));
         check("最初の突きにノックバックはない", combo.knockback().isEmpty());
+        check("一閃突き・旋風槍・天貫は、既存の最も重い技より重くない",
+                java.util.stream.Stream.of("一閃突き", "旋風槍", "天貫").allMatch(name ->
+                        first.motion(name).maxDamage() <= thrust.totalDamageIfAllHit()
+                                && second.motion(name).maxDamage()
+                                <= second.motion("3段突き").totalDamageIfAllHit()));
 
         check("段階ごとに骨格が変わる（第一形態19部位・第二形態25部位）",
                 boss.rigFor(first).partCount() == 19 && boss.rigFor(second).partCount() == 25
@@ -2426,17 +2431,14 @@ public final class CoreTests {
                         && first.behavior().idleAnimation().orElseThrow().loop()
                         && first.behavior().walkAnimation().orElseThrow().durationTicks() == 20);
         check("二足の歩行は左右の足を逆位相で振る",
-                first.behavior().walkAnimation().orElseThrow()
-                        .sample("右足", 5).rotationDeg().x() == -28.0
-                        && first.behavior().walkAnimation().orElseThrow()
-                        .sample("左足", 5).rotationDeg().x() == 24.0);
-        check("四足の歩行は対角の足が同位相である",
-                second.behavior().walkAnimation().orElseThrow()
-                        .sample("右前足", 5).rotationDeg().x()
-                        == second.behavior().walkAnimation().orElseThrow()
-                        .sample("左後足", 5).rotationDeg().x());
-        check("第一形態は5モーション、パリイ可能は突進切り上げのみ",
-                first.motionNames().size() == 5
+                kneeZ(first, "右すね", 2) * kneeZ(first, "左すね", 2) < 0
+                        && kneeZ(first, "右すね", 2) * kneeZ(first, "右すね", 7) < 0);
+        check("四足の歩行は駆け足で、4本の脚がばらばらの位相で動く",
+                java.util.stream.Stream.of("右前脛", "左前脛", "右後脛", "左後脛")
+                        .map(leg -> second.behavior().walkAnimation().orElseThrow()
+                                .sample(leg, 2).rotationDeg().x()).distinct().count() == 4);
+        check("第一形態は8モーション、パリイ可能は突進切り上げのみ",
+                first.motionNames().size() == 8
                         && first.parryableMotions().equals(List.of("突進切り上げ")));
         check("すべてのモーションに80tickの待機が続く",
                 first.motion("なぎ払い").idleAfter().minTicks() == 80
@@ -2647,8 +2649,8 @@ public final class CoreTests {
 
         check("踏みつけはパリイ可能", stomp.parryable());
 
-        check("第二形態は7モーション、パリイ可能は突進切り上げと踏みつけ",
-                second.motionNames().size() == 7
+        check("第二形態は10モーション、パリイ可能は突進切り上げと踏みつけ",
+                second.motionNames().size() == 10
                         && second.parryableMotions().equals(List.of("突進切り上げ", "踏みつけ")));
         check("体力半分で第二形態に入る",
                 boss.phaseAt(51).name().equals("第一形態")
@@ -2729,7 +2731,7 @@ public final class CoreTests {
         // ---------------- 選択
         var selector = new MotionSelector(20240828L);
         check("戦場の内側では大ジャンプ衝撃波が出ない（近距離）",
-                new HashSet<>(repeatSelect(selector, first, 2.0, 1, 40)).size() == 4
+                new HashSet<>(repeatSelect(selector, first, 2.0, 1, 80)).size() == 6
                         && !repeatSelect(selector, first, 2.0, 1, 20)
                                 .contains("大ジャンプ衝撃波"));
         check("戦場の外に出ると大ジャンプ衝撃波が候補に入る",
@@ -3028,6 +3030,14 @@ public final class CoreTests {
         return y + look.offset().y() + look.scale().y();
     }
 
+    /** 歩行中の、膝の前後位置（体の中心から）。 */
+    private static double kneeZ(RaidSpecies.Phase phase, String shin, int tick) {
+        return Skeleton.placements(phase.rig().orElseThrow(),
+                        phase.behavior().walkAnimation().orElseThrow(), tick).stream()
+                .filter(placed -> placed.part().equals(shin)).findFirst().orElseThrow()
+                .translation().z();
+    }
+
     // ---------------------------------------------------------------- §12.6 槍の到達
 
     /**
@@ -3066,9 +3076,8 @@ public final class CoreTests {
                 for (MotionSpec.DamageWindow window : motion.damageWindows()) {
                     double best = 0;
                     for (int t = window.fromTick(); t <= window.toTick(); t++) {
-                        best = Math.max(best, Skeleton.reach(
-                                Skeleton.hitPoints(rig, motion.animation(), t)
-                                        .getOrDefault(window.part(), List.of()), reach));
+                        best = Math.max(best, Skeleton.reach(Skeleton.swept(rig,
+                                motion.animation(), window.part(), t), reach));
                     }
                     if (best < worst) {
                         worst = best;
@@ -3098,12 +3107,13 @@ public final class CoreTests {
                     double far = 0;
                     double near = Double.MAX_VALUE;
                     for (int t = window.fromTick(); t <= window.toTick(); t++) {
-                        var points = Skeleton.hitPoints(rig, motion.animation(), t)
-                                .getOrDefault(window.part(), List.of());
+                        var points = Skeleton.swept(rig, motion.animation(), window.part(), t);
                         far = Math.max(far, Skeleton.reach(points, reach));
                         near = Math.min(near, Skeleton.nearReach(points, reach));
                     }
-                    if (far < KnightDefinition.STANDOFF_BLOCKS) {
+                    // 天貫のように懐だけを狙う技は、自分の使用距離に届けばよい
+                    if (far < Math.min(KnightDefinition.STANDOFF_BLOCKS,
+                            motion.usage().maxRange())) {
                         coversStandoff = false;
                         tooShort = motion.name() + " " + window.fromTick();
                     }
@@ -3115,7 +3125,7 @@ public final class CoreTests {
                 }
             }
         }
-        check("槍の技はすべて、接近を止める距離に立つ相手へ届く"
+        check("槍の技はすべて、接近を止める距離（懐の技はその使用距離）に立つ相手へ届く"
                 + (coversStandoff ? "" : "（届かない: " + tooShort + "）"), coversStandoff);
         check("槍の技はすべて、懐に入られても当たる"
                 + (coversClose ? "" : "（当たらない: " + tooFar + "）"), coversClose);
@@ -3493,19 +3503,19 @@ public final class CoreTests {
 
         // 腕の角度は剣の軌道から逆算しているので、剣先がどれだけ回ったかで確かめる
         double swept = 0;
-        for (int tick = 11; tick <= 28; tick++) {
+        for (int tick = 10; tick <= 18; tick++) {
             swept += signedOffset(tipAngle(rig, sweep.animation(), tick),
                     tipAngle(rig, sweep.animation(), tick - 1));
         }
-        check(String.format("投げ払いの剣は正面を経由して300度以上回る（体のひねり込みで%.0f度）",
-                Math.toDegrees(swept)), Math.toDegrees(swept) > 300 && Math.toDegrees(swept) < 360);
-        check("投げ払いの判定区間は振りの区間（10〜28tick）と一致する",
-                sweep.damageWindows().get(0).fromTick() == 10
-                        && sweep.damageWindows().get(0).toTick() == 28);
+        check(String.format("投げ払いの剣は一周以上回る（体の回転込みで%.0f度）",
+                Math.abs(Math.toDegrees(swept))), Math.abs(Math.toDegrees(swept)) > 360);
+        check("投げ払いは10tick構えてから、振りの区間（11〜16tick）だけ当たる",
+                sweep.damageWindows().get(0).fromTick() == 11
+                        && sweep.damageWindows().get(0).toTick() == 16);
         check("投げ払いには前進が無い（その場で薙ぎ払うだけ）", sweep.charge().isEmpty());
 
         check("アッパーは2ブロック前進する", upper.charge().orElseThrow().distanceBlocks() == 2.0);
-        check("アッパーの前進は判定区間（8〜16tick）でちょうど終わる",
+        check("アッパーの前進は判定区間（11〜13tick）でちょうど終わる",
                 upper.charge().orElseThrow().endTick()
                         == upper.damageWindows().get(0).toTick());
         check("アッパーは強いノックバックを持つ（上2.5・後方4.0）",
@@ -3514,7 +3524,7 @@ public final class CoreTests {
 
         check("シールドマッシュは5ブロック体当たりする",
                 mash.charge().orElseThrow().distanceBlocks() == 5.0);
-        check("シールドマッシュの判定区間は突進の終わり（21tick）でちょうど終わる",
+        check("シールドマッシュの判定区間は突進の終わり（25tick）でちょうど終わる",
                 mash.charge().orElseThrow().endTick() == mash.damageWindows().get(0).toTick());
         check("シールドマッシュのダメージは軽い（投げ払い・アッパーより低い）",
                 mash.damageWindows().get(0).damage().max()
@@ -3531,6 +3541,12 @@ public final class CoreTests {
                         && upper.idleAfter().minTicks() == 200
                         && mash.idleAfter().minTicks() == 200);
 
+        check("衛士の実体の技は8つで、3形態に共通である", boss.phases().stream()
+                .allMatch(form -> form.motionNames().equals(List.of("投げ払い", "アッパー",
+                        "シールドマッシュ", "巨剣断", "双月", "天輪", "幻影斬", "袈裟三連"))));
+        check("幻影斬は6ブロックを踏み込み、離れた相手にだけ使う",
+                phase.motion("幻影斬").charge().orElseThrow().distanceBlocks() == 6.0
+                        && phase.motion("幻影斬").usage().minRange() == 4.5);
         check("待機・歩行モーションはループする",
                 phase.behavior().idle().loop() && phase.behavior().walk().loop());
 
@@ -3583,19 +3599,8 @@ public final class CoreTests {
     /** 彫刻に合わせた骨格と動き（`raid_model_spec.md` §2・§3）。 */
     private static void sculptedRig() {
         section("彫刻モデルの骨格と動き");
-        // 見た目を作り直しても、武器の当たる場所は変えていない。作り直す前の値と突き合わせる
-        check("なぎ払いの槍の軌道は、腕を分ける前と同じである",
-                weaponAt(KnightDefinition.boss(), 0, "なぎ払い", "槍", 14, 2.6570, 1.5067, 1.8391)
-                        && weaponAt(KnightDefinition.boss(), 0, "なぎ払い", "槍", 18,
-                                -1.5390, 0.4841, -3.3529));
-        check("3段突きの槍の到達は、腕を分ける前と同じである（両形態）",
-                weaponAt(KnightDefinition.boss(), 0, "3段突き", "槍", 20, -0.8950, 0.5185, 4.4865)
-                        && weaponAt(KnightDefinition.boss(), 1, "3段突き", "槍", 20,
-                                -1.0350, 1.6407, 4.8830));
+        jp.mcserver.core.raid.DuelPortTests.run(CoreTests::check);
         var guard = jp.mcserver.core.raid.HollowGuardDefinition.boss();
-        check("衛士の剣の軌道は、腕を体へ寄せる前と同じである",
-                weaponAt(guard, 0, "投げ払い", "剣", 19, -3.8862, 0.6500, 0.1254)
-                        && weaponAt(guard, 0, "アッパー", "剣", 16, -1.0500, 4.2258, 2.1067));
 
         KnightDefinition.useAuthoredModels(true);
         jp.mcserver.core.raid.HollowGuardDefinition.useAuthoredModels(true);
@@ -3622,7 +3627,8 @@ public final class CoreTests {
                             }
                             for (String limb : List.of("右腕", "右前腕")) {
                                 if (before.containsKey(limb)
-                                        && distance(at.get(limb), before.get(limb)) > 0.8) {
+                                        && distance(at.get(limb), before.get(limb)) > 0.8
+                                        && !motion.swingingAt(tick)) {
                                     spinning = phase.name() + " " + motion.name() + " " + tick + "tick";
                                 }
                             }
@@ -3633,7 +3639,7 @@ public final class CoreTests {
             }
             check("攻撃中も二の腕と前腕が肘でつながっている"
                     + (broken.isEmpty() ? "" : "（" + broken + "）"), broken.isEmpty());
-            check("腕が1tickで飛ばない" + (spinning.isEmpty() ? "" : "（" + spinning + "）"),
+            check("振っていないときに腕が1tickで飛ばない" + (spinning.isEmpty() ? "" : "（" + spinning + "）"),
                     spinning.isEmpty());
             check("描いたモデルでは飾りを頭と槍に彫り込み、部位を減らす（15 / 21）",
                     knight.phases().get(0).rig().orElseThrow().partCount() == 15
@@ -3670,17 +3676,6 @@ public final class CoreTests {
         Vec3 body = Skeleton.hitPoints(rig, sampled).get("胴").get(0);
         Vec3 far = distance(first, body) > distance(last, body) ? first : last;
         return Math.atan2(far.x() - body.x(), far.z() - body.z());
-    }
-
-    /** 指定したtickの武器の中心が、期待する位置にあるか。 */
-    private static boolean weaponAt(jp.mcserver.core.raid.RaidSpecies boss, int phaseIndex,
-                                    String motionName, String weapon, int tick,
-                                    double x, double y, double z) {
-        var phase = boss.phases().get(phaseIndex);
-        return Skeleton.placements(phase.rig().orElseThrow(),
-                        phase.motion(motionName).animation(), tick).stream()
-                .filter(placed -> placed.part().equals(weapon))
-                .allMatch(placed -> distance(placed.translation(), new Vec3(x, y, z)) < 1e-3);
     }
 
     private static double distance(Vec3 a, Vec3 b) {

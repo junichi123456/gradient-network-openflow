@@ -98,6 +98,11 @@ final class HollowGuardBoss extends RaidBossBase {
         return switch (motionName) {
             case "投げ払い" -> "entity.player.attack.sweep";
             case "アッパー" -> "entity.player.attack.strong";
+            case "巨剣断" -> "item.mace.smash_ground_heavy";
+            case "双月" -> "entity.breeze.wind_burst";
+            case "天輪" -> "item.trident.riptide_3";
+            case "幻影斬" -> "entity.enderman.teleport";
+            case "袈裟三連" -> "entity.player.attack.sweep";
             case "シールドマッシュ" -> "entity.ravager.attack";
             default -> "entity.wither_skeleton.attack";
         };

@@ -40,6 +40,30 @@ public final class Skeleton {
         return hitPoints(rig, sampled);
     }
 
+    /** 1tickの動きを刻む数。振りの途中を通り抜けた相手も拾うためにある。 */
+    private static final int SWEEP_STEPS = 4;
+
+    /**
+     * {@code tick} までの1tickで部位が通った点（§12.6）。
+     *
+     * <p>速い振りは1tickで武器の判定の幅より大きく動く。その瞬間の位置だけを見ると、
+     * <b>正面に立つ相手を通り抜けて空振りになる。</b>前のtickからの間を刻んで並べる。
+     */
+    public static List<Vec3> swept(Rig rig, Animation animation, String part, int tick) {
+        List<Vec3> now = hitPoints(rig, animation, tick).getOrDefault(part, List.of());
+        if (tick <= 0) {
+            return now;
+        }
+        List<Vec3> before = hitPoints(rig, animation, tick - 1).getOrDefault(part, List.of());
+        List<Vec3> path = new ArrayList<>(now.size() * SWEEP_STEPS);
+        for (int step = 1; step <= SWEEP_STEPS; step++) {
+            for (int i = 0; i < now.size(); i++) {
+                path.add(before.get(i).lerp(now.get(i), (double) step / SWEEP_STEPS));
+            }
+        }
+        return path;
+    }
+
     /**
      * 立っているプレイヤーに届く最大の水平距離。
      *

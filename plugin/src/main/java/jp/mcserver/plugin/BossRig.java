@@ -5,9 +5,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import jp.mcserver.core.raid.Animation;
 import jp.mcserver.core.raid.Appearance;
 import jp.mcserver.core.raid.Rig;
+import jp.mcserver.core.raid.Skeleton;
 import jp.mcserver.core.raid.Transform;
+import jp.mcserver.core.raid.Vec3;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -85,6 +88,8 @@ final class BossRig {
     private final Map<String, List<Display>> displays = new LinkedHashMap<>();
     private final Map<String, List<Interaction>> hitboxes = new LinkedHashMap<>();
     private final Map<String, List<Vector3f>> segmentCenters = new LinkedHashMap<>();
+    /** いま表示に設定してある補間の時間（tick）。 */
+    private int interpolation = UPDATE_INTERVAL;
 
     /** 直近に表示へ送った変換。実機の見え方と手元の計算を突き合わせるために覚えておく。 */
     private final Map<String, String> sent = new LinkedHashMap<>();
@@ -236,6 +241,25 @@ final class BossRig {
     }
 
     /**
+     * 直前の1tickで部位が通った点（{@link Skeleton#swept}）。
+     *
+     * <p>速い振りは1tickで武器の幅より大きく動く。いまの位置だけで当たりを見ると、
+     * 正面の相手を通り抜けてしまう。
+     */
+    List<Location> sweptPointsOf(String name, Animation animation, int tick,
+                                 double bodyYawDegrees) {
+        double yaw = Math.toRadians(-bodyYawDegrees);
+        double cos = Math.cos(yaw);
+        double sin = Math.sin(yaw);
+        List<Location> located = new ArrayList<>();
+        for (Vec3 point : Skeleton.swept(rig, animation, name, tick)) {
+            located.add(origin.clone().add(point.x() * cos + point.z() * sin, point.y(),
+                    point.z() * cos - point.x() * sin));
+        }
+        return located;
+    }
+
+    /**
      * 直近に表示へ送った変換と、当たり判定の位置を並べて返す。
      *
      * <p>画面写真から角度を読み取るのは当てにならない。<b>数値で突き合わせる</b>ための出力である。
@@ -348,8 +372,24 @@ final class BossRig {
         applyMotion(Map.of(rig.root().name(), rootPose), bodyYawDegrees);
     }
 
+    /** 部位の基準の回転（度）。 */
+    Vec3 baseRotation(String name) {
+        return rig.part(name).base().rotationDeg();
+    }
+
     /** 特定の部位の姿勢を差し替える（モーションのサンプリング結果を反映する）。 */
     void applyMotion(Map<String, Transform> sampled, double bodyYawDegrees) {
+        applyMotion(sampled, bodyYawDegrees, UPDATE_INTERVAL);
+    }
+
+    /** @param interpolationTicks 描画側がこの姿勢へ移るのにかける時間（tick） */
+    void applyMotion(Map<String, Transform> sampled, double bodyYawDegrees,
+                     int interpolationTicks) {
+        if (interpolationTicks != interpolation) {
+            interpolation = interpolationTicks;
+            displays.values().forEach(list -> list.forEach(
+                    display -> display.setInterpolationDuration(interpolationTicks)));
+        }
         Matrix4f base = new Matrix4f().rotateY((float) Math.toRadians(-bodyYawDegrees));
         walk(rig.root().name(), base, sampled);
         syncHitboxes();

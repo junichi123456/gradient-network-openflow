@@ -97,6 +97,9 @@ final class KnightBoss extends RaidBossBase {
             case "なぎ払い" -> "entity.player.attack.sweep";
             case "3段突き" -> "item.trident.riptide_1";
             case "追従4連切り" -> "entity.player.attack.strong";
+            case "一閃突き" -> "item.trident.riptide_2";
+            case "旋風槍" -> "entity.breeze.wind_burst";
+            case "天貫" -> "item.trident.riptide_3";
             case "回旋突進" -> "entity.horse.gallop";
             case "踏みつけ" -> "entity.ravager.step";
             default -> "entity.iron_golem.attack";

@@ -1,10 +1,9 @@
 package jp.mcserver.core.raid;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.function.IntToDoubleFunction;
 
 /**
  * 騎士型の定義（§12.7 / raid_species.md）。
@@ -436,92 +435,56 @@ public final class KnightDefinition {
 
     // ------------------------------------------------------------ モーション
 
-    /** 打撃へ加速する区間。振りかぶりから当たるまでに使う。 */
-    private static final Animation.Easing STRIKE = Animation.Easing.EASE_IN;
-
-    /** 素早く構えて止まる区間。予備動作に使う。 */
-    private static final Animation.Easing SET = Animation.Easing.EASE_OUT;
-
-    /** 姿勢を保つ区間。静止やディレイに使う。 */
-    private static final Animation.Easing HOLD = Animation.Easing.LINEAR;
-
-    /** 回転だけのキーフレーム。緩急は既定（両端が緩やか）。 */
-    private static Animation.Keyframe rot(int tick, double x, double y, double z) {
-        return new Animation.Keyframe(tick, new Transform(Vec3.ZERO, new Vec3(x, y, z), Vec3.ONE));
-    }
-
-    /** 緩急を指定する回転のキーフレーム。 */
-    private static Animation.Keyframe rot(int tick, double x, double y, double z,
-                                          Animation.Easing easing) {
-        return rot(tick, x, y, z).with(easing);
-    }
-
-    /** 平行移動だけのキーフレーム。 */
-    private static Animation.Keyframe move(int tick, double x, double y, double z) {
-        return new Animation.Keyframe(tick, new Transform(new Vec3(x, y, z), Vec3.ZERO, Vec3.ONE));
-    }
-
-    /** 平行移動と回転を持つキーフレーム。 */
-    private static Animation.Keyframe at(int tick, double x, double y, double z,
-                                         double rx, double ry, double rz) {
-        return new Animation.Keyframe(tick,
-                new Transform(new Vec3(x, y, z), new Vec3(rx, ry, rz), Vec3.ONE));
-    }
-
-    /**
-     * 構えを保ちながら前後にわずかに揺れる待機のループ（40tick）。
-     *
-     * @param swing 揺れの最大（X軸、度）
-     * @param peak  揺れが最大になる tick。部位ごとにずらすと全身が同期しない
-     */
-    static List<Animation.Keyframe> sway(double x, double y, double z, double swing, int peak) {
-        return List.of(rot(0, x, y, z), rot(peak, x + swing, y, z), rot(40, x, y, z));
-    }
-
-    /** 歩行のループ（20tick）。{@link #sway} と同じ形である。 */
-    static List<Animation.Keyframe> stride(double x, double y, double z, double swing,
-                                           int peak) {
-        return List.of(rot(0, x, y, z), rot(peak, x + swing, y, z), rot(20, x, y, z));
-    }
-
-    /** 奥行きの移動と X 軸の回転を持つキーフレーム。 */
-    private static Animation.Keyframe pose(int tick, double tz, double rx) {
-        return new Animation.Keyframe(tick,
-                new Transform(new Vec3(0, 0, tz), new Vec3(rx, 0, 0), Vec3.ONE));
-    }
-
-    /** 緩急を指定する腕のキーフレーム。 */
-    private static Animation.Keyframe pose(int tick, double tz, double rx,
-                                           Animation.Easing easing) {
-        return pose(tick, tz, rx).with(easing);
-    }
-
-    private static Animation animation(String name, int duration, boolean loop,
-                                       Object... trackPairs) {
-        Map<String, List<Animation.Keyframe>> tracks = new LinkedHashMap<>();
-        for (int i = 0; i < trackPairs.length; i += 2) {
-            @SuppressWarnings("unchecked")
-            List<Animation.Keyframe> keys = (List<Animation.Keyframe>) trackPairs[i + 1];
-            tracks.put((String) trackPairs[i], keys);
-        }
-        return new Animation(name, duration, loop, tracks);
-    }
-
     /** 四足形態（人胴を根とする骨格）のモーションか。 */
     private static boolean quadruped(String body) {
         return body.equals("人胴");
     }
 
-    /** 武器を持たない側の動きを足す。武器の軌道は変わらない。 */
-    private static Animation brace(Animation animation, String body) {
-        Animation held = grip(animation, body);
-        return quadruped(body) ? Bracing.quadruped(held) : Bracing.biped(held);
+    /** 白槍の騎士（格闘ゲーム版）の動きを、その形態の骨格へ移す。 */
+    private static DuelRig duel(String body) {
+        return new DuelRig(quadruped(body) ? centaurRig() : knightRig(), DuelPose.Style.LANCE);
     }
 
-    /** 槍を握る腕を、槍の軌道に合わせて肩から繋ぎ直す。 */
-    private static Animation grip(Animation animation, String body) {
-        return ArmSolver.attach(quadruped(body) ? centaurRig() : knightRig(), animation, body,
-                "右腕", "右前腕", "槍");
+    private static DuelScript script() {
+        return new DuelScript(DuelPose.Style.LANCE);
+    }
+
+    /** その場で踏ん張って打つ技。 */
+    private static Animation planted(String name, DuelScript script, String body) {
+        return duel(body).bake(name, script, tick -> DuelRig.Footing.PLANTED);
+    }
+
+    /** 台本の {@code index} 番目の振りに合わせた、槍の判定区間。 */
+    private static MotionSpec.DamageWindow spearWindow(DuelScript script, int index,
+                                                       MotionSpec.Damage damage) {
+        int[] window = script.window(index);
+        return new MotionSpec.DamageWindow("槍", window[0], window[1], damage);
+    }
+
+    /** 押し出しのほかに特別な性質を持たない槍の技。 */
+    private static MotionSpec strike(Animation animation, List<MotionSpec.DamageWindow> windows,
+                                     Optional<MotionSpec.Interrupt> interrupt,
+                                     Optional<MotionSpec.Knockback> knockback, boolean tracks,
+                                     MotionSpec.Usage usage) {
+        return new MotionSpec(animation.name(), animation,
+                MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS), Optional.empty(), windows,
+                interrupt, Optional.empty(), Optional.empty(), knockback, Optional.empty(),
+                tracks, usage);
+    }
+
+    /** 0〜1 へ収める。 */
+    static double ramp(double value) {
+        return Math.max(0, Math.min(1, value));
+    }
+
+    /**
+     * 区間のあいだ駆ける脚。両端で踏ん張った構えとなめらかに入れ替わる。
+     *
+     * @param period 脚が1往復する時間（tick）
+     */
+    static DuelRig.Footing running(int tick, int from, int to, double period) {
+        double stride = Math.min(ramp((tick - from) / 4.0), ramp((to + 3 - tick) / 4.0));
+        return DuelRig.Footing.run(stride, 2 * Math.PI * (tick - from) / period);
     }
 
     /**
@@ -535,19 +498,16 @@ public final class KnightDefinition {
         var run = new MotionSpec.Charge(0, BACKSTEP_BLOCKS, BACKSTEP_TICKS, 0,
                 CHARGE_TOP_SPEED, CHARGE_ACCELERATION_TICKS, CHARGE_DISTANCE);
         int end = run.endTick();
-        int duration = end + 5;
-        Animation animation = animation("突進切り上げ", duration, false,
-                body, List.of(rot(0, 0, 0, 0), rot(BACKSTEP_TICKS, -12, 0, 0, SET),
-                        rot(BACKSTEP_TICKS + 10, 10, 0, 0, STRIKE), rot(end - 2, 16, 0, 0, HOLD),
-                        rot(duration, -8, 0, 0)),
-                "頭", List.of(rot(0, 0, 0, 0), rot(BACKSTEP_TICKS, 6, 0, 0, SET),
-                        rot(end, -14, 0, 0)),
-                "右腕", List.of(pose(0, 0, 0), pose(BACKSTEP_TICKS, -0.45, 70, SET),
-                        pose(BACKSTEP_TICKS + 10, 0.30, 65, STRIKE),
-                        pose(end - 2, 0.40, 68, HOLD),
-                        pose(end, 0.20, 30, STRIKE), pose(duration, 0.10, -15, STRIKE)));
-        return new MotionSpec("突進切り上げ", Bracing.running(grip(animation, body), quadruped(body),
-                BACKSTEP_TICKS, end), MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS),
+        DuelMove lance = DuelMove.LANCE_SSPECIAL;
+        DuelScript script = script().ready(BACKSTEP_TICKS, lance.at(lance.windupFrame()))
+                .to(BACKSTEP_TICKS + 4, lance.at(lance.followFrame()), DuelMove.Ease.SMOOTH)
+                .hold(end - 10)
+                .strike(end - 2, DuelMove.LANCE_UTILT)
+                .recover(1, 3);
+        Animation animation = duel(body).bake("突進切り上げ", script,
+                tick -> running(tick, BACKSTEP_TICKS, end, CHARGE_STRIDE_TICKS));
+        return new MotionSpec("突進切り上げ", animation,
+                MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS),
                 Optional.of(new MotionSpec.Parry(run.runFromTick(), end,
                         PARRY_BASE_DAMAGE, PARRY_DAMAGE_INCREASE)),
                 List.of(new MotionSpec.DamageWindow("槍", run.runFromTick() + 2, end, damage)),
@@ -558,69 +518,89 @@ public final class KnightDefinition {
     }
 
     /**
-     * なぎ払い。槍を左 210 度へ構え、5 tick 静止してから −30 度まで 240 度振る。
+     * なぎ払い。腰を落として槍を右へ引き、足元を右から左へ約160度薙ぐ。
+     *
+     * <p>溜めて止まってから一気に振る。<b>後ろへ下がるか、振りの出どころ（個体の右）と
+     * 反対へ回り込めば外れる。</b>
      */
     static MotionSpec sweep(MotionSpec.Damage damage, String body) {
-        Animation animation = animation("なぎ払い", 18, false,
-                body, List.of(rot(0, 0, 0, 0), rot(5, 0, 28, 0, SET), rot(10, 0, 28, 0, HOLD),
-                        rot(18, 0, -38, 0, STRIKE)),
-                "右腕", List.of(rot(0, 0, 0, 0), rot(5, -18, 120, 0, SET),
-                        rot(10, -18, 120, 0, HOLD),
-                        rot(18, -12, -120, 0, STRIKE)));
-        return new MotionSpec("なぎ払い", brace(animation, body), MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS), Optional.empty(),
-                List.of(new MotionSpec.DamageWindow("槍", 10, 18, damage)),
-                Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), false,
-                MotionSpec.Usage.at(0, 6.5, 30, 60));
+        DuelScript script = script().strike(10, DuelMove.LANCE_DTILT).recover(2, 5);
+        return strike(planted("なぎ払い", script, body), List.of(spearWindow(script, 0, damage)),
+                Optional.empty(), Optional.empty(), false, MotionSpec.Usage.at(0, 6.5, 30, 60));
     }
 
     /**
-     * 3段突き。3回目だけ 10 tick のディレイが入る。
+     * 3段突き。突き → 二段突き → 踏み込む払い突き。3回目だけ 10 tick のディレイが入る。
      *
      * <p>そのディレイは予備動作を見せる時間であり、同時に<b>咎める時間</b>でもある。
      * 3段目が出る前（65 tick まで）に槍を叩けば止められ、弱点が露出する。
      */
     static MotionSpec tripleThrust(double perHit, String body) {
         var damage = MotionSpec.Damage.of(perHit);
-        Animation animation = animation("3段突き", 70, false,
-                body, List.of(rot(0, 0, 0, 0), rot(20, 6, 0, 0, STRIKE), rot(40, 6, 0, 0, HOLD),
-                        rot(55, 2, 0, 0, SET), rot(70, 12, 0, 0, STRIKE)),
-                "右腕", List.of(pose(0, 0, 0), pose(15, -0.35, 2, SET),
-                        pose(20, 1.15, -2, STRIKE), pose(25, -0.35, 2),
-                        pose(35, -0.35, 2, HOLD), pose(40, 1.15, -2, STRIKE),
-                        pose(45, -0.35, 2), pose(55, -0.55, 6, SET),
-                        pose(65, -0.55, 6, HOLD), pose(70, 1.35, -4, STRIKE)));
-        return new MotionSpec("3段突き", brace(animation, body), MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS), Optional.empty(),
-                List.of(new MotionSpec.DamageWindow("槍", 15, 20, damage),
-                        new MotionSpec.DamageWindow("槍", 35, 40, damage),
-                        new MotionSpec.DamageWindow("槍", 65, 70, damage)),
-                Optional.of(new MotionSpec.Interrupt("槍", 65, 100)),
-                Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), true,
+        DuelScript script = script().strike(14, DuelMove.LANCE_JAB).hold(20)
+                .strike(34, DuelMove.LANCE_JAB2).hold(40)
+                .strike(64, DuelMove.LANCE_JAB3).recover(1, 3);
+        return strike(planted("3段突き", script, body),
+                List.of(spearWindow(script, 0, damage), spearWindow(script, 1, damage),
+                        spearWindow(script, 2, damage)),
+                Optional.of(new MotionSpec.Interrupt("槍", 65, 100)), Optional.empty(), true,
                 MotionSpec.Usage.at(0, 5.5, 20, 90));
     }
 
     /**
-     * 追従4連切り。突き → 振り下ろし → 真上からの突き → 振り下ろし。
+     * 追従4連切り。突き → 足元の薙ぎ → 踏み込み突き → 下から背後への切り上げ。
      */
     static MotionSpec fourHit(double a, double b, double c, double d, String body) {
-        Animation animation = animation("追従4連切り", 65, false,
-                "頭", List.of(rot(0, 0, 0, 0), rot(35, 12, 0, 0), rot(65, 10, 0, 0)),
-                body, List.of(rot(0, 0, 0, 0), rot(20, 5, 0, 0, STRIKE), rot(45, -8, 0, 0, SET),
-                        rot(65, 10, 0, 0, STRIKE)),
-                "右腕", List.of(pose(0, 0, 0), pose(15, -0.30, 5, SET),
-                        pose(20, 1.00, 0, STRIKE), pose(30, 0, -70, SET),
-                        pose(35, 0.30, 80, STRIKE), pose(45, 0, -95, SET),
-                        pose(50, 0.90, -5, STRIKE), pose(60, 0, -70, SET),
-                        pose(65, 0.30, 85, STRIKE)));
-        return new MotionSpec("追従4連切り", brace(animation, body), MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS), Optional.empty(),
-                List.of(new MotionSpec.DamageWindow("槍", 15, 20, MotionSpec.Damage.of(a)),
-                        new MotionSpec.DamageWindow("槍", 30, 35, MotionSpec.Damage.of(b)),
-                        new MotionSpec.DamageWindow("槍", 45, 50, MotionSpec.Damage.of(c)),
-                        new MotionSpec.DamageWindow("槍", 60, 65, MotionSpec.Damage.of(d))),
-                Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), true,
-                MotionSpec.Usage.at(0, 7.5, 20, 110));
+        DuelScript script = script().strike(14, DuelMove.LANCE_COUNTER).hold(18)
+                .strike(29, DuelMove.LANCE_DTILT).hold(33)
+                .strike(44, DuelMove.LANCE_FTILT).hold(48)
+                .strike(59, DuelMove.LANCE_UTILT).recover(0, 3);
+        return strike(planted("追従4連切り", script, body),
+                List.of(spearWindow(script, 0, MotionSpec.Damage.of(a)),
+                        spearWindow(script, 1, MotionSpec.Damage.of(b)),
+                        spearWindow(script, 2, MotionSpec.Damage.of(c)),
+                        spearWindow(script, 3, MotionSpec.Damage.of(d))),
+                Optional.empty(), Optional.empty(), true, MotionSpec.Usage.at(0, 7.5, 20, 110));
+    }
+
+    /**
+     * 一閃突き。腰を落として1秒溜め、大きく踏み込んで突き切る。
+     *
+     * <p>単発では最も重い槍の技である。<b>溜めが長いぶん、横へ外れる時間がある。</b>
+     */
+    static MotionSpec heavyThrust(MotionSpec.Damage damage, String body) {
+        DuelScript script = script().strike(20, DuelMove.LANCE_FSMASH).recover(5, 12);
+        return strike(planted("一閃突き", script, body), List.of(spearWindow(script, 0, damage)),
+                Optional.empty(), Optional.of(new MotionSpec.Knockback(0.5, 5)), false,
+                MotionSpec.Usage.at(2.5, 7.5, 15, 160));
+    }
+
+    /**
+     * 旋風槍。槍を伸ばしたまま体ごと2回転し、周囲をすべて薙ぐ。
+     *
+     * <p>背後に回っても当たる。<b>構えを見て離れるか、盾で受けるかの二択になる。</b>
+     */
+    static MotionSpec whirl(MotionSpec.Damage damage, String body) {
+        DuelScript script = script().spin(14, DuelMove.LANCE_DSMASH, 2, SPIN_TICKS)
+                .recover(2, 10);
+        return strike(planted("旋風槍", script, body), List.of(spearWindow(script, 0, damage)),
+                Optional.empty(), Optional.of(new MotionSpec.Knockback(1, 4)), false,
+                MotionSpec.Usage.at(0, 6.0, 15, 180));
+    }
+
+    /**
+     * 天貫。沈み込んでから真上へ突き上げる。
+     *
+     * <p>槍が体の前に立つため届くのは懐だけである。<b>密着し続ける相手への答え</b>であり、
+     * 当たると高く打ち上げる。
+     */
+    static MotionSpec skyPierce(MotionSpec.Damage damage, String body) {
+        DuelScript script = script().strike(14, DuelMove.LANCE_USMASH.adjusted(SKY_PIERCE_STEP))
+                .recover(4, 10);
+        return strike(planted("天貫", script, body), List.of(spearWindow(script, 0, damage)),
+                Optional.empty(), Optional.of(new MotionSpec.Knockback(4, 1)), false,
+                MotionSpec.Usage.at(0,
+                        quadruped(body) ? SKY_PIERCE_RANGE_CENTAUR : SKY_PIERCE_RANGE, 25, 140));
     }
 
     /**
@@ -647,12 +627,18 @@ public final class KnightDefinition {
                 ORBIT_TOP_SPEED, ORBIT_CHARGE_TOP_SPEED, 20, ORBIT_CHARGE_DISTANCE,
                 CHARGE_HOMING_DEGREES, CHARGE_CENTER_CORRIDOR);
         int duration = charge.endTick();
-        Animation animation = animation("回旋突進", duration, false,
-                "人胴", List.of(rot(0, 0, 0, 0), rot(20, 0, 0, 18, SET),
-                        rot(orbit.ticks(), 0, 0, 18, HOLD), rot(duration, 16, 0, 0, STRIKE)),
-                "右腕", List.of(rot(0, 0, 0, 0), rot(20, 0, 0, 0, SET),
-                        rot(orbit.ticks(), 0, 0, 0, HOLD), rot(duration, -8, 0, 0, STRIKE)));
-        return new MotionSpec("回旋突進", Bracing.running(grip(animation, "人胴"), true, 4, duration), MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS), Optional.empty(),
+        DuelMove lance = DuelMove.LANCE_SSPECIAL;
+        DuelScript script = script()
+                .to(12, DuelPose.gait(DuelPose.Style.LANCE, 0), DuelMove.Ease.SMOOTH)
+                .hold(orbit.ticks() - 12)
+                .ready(orbit.ticks(), lance.at(lance.windupFrame()))
+                .to(orbit.ticks() + 4, lance.at(lance.followFrame()), DuelMove.Ease.SMOOTH)
+                .hold(duration);
+        Animation animation = duel("人胴").bake("回旋突進", script,
+                tick -> running(tick, 2, duration, CHARGE_STRIDE_TICKS).banked(18
+                        * Math.min(ramp(tick / 20.0), ramp((orbit.ticks() - tick) / 12.0))));
+        return new MotionSpec("回旋突進", animation,
+                MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS), Optional.empty(),
                 List.of(new MotionSpec.DamageWindow("槍", charge.runFromTick(), duration,
                         MotionSpec.Damage.of(40))),
                 Optional.empty(), Optional.of(charge), Optional.of(orbit),
@@ -661,7 +647,7 @@ public final class KnightDefinition {
     }
 
     /**
-     * 大ジャンプ衝撃波。その場から20ブロック跳び上がり、弧を描いて<b>戦場の中心へ着地</b>する。
+     * 大ジャンプ衝撃波。槍を真下へ構えて跳び上がり、弧を描いて<b>戦場の中心へ着地</b>する。
      *
      * <p>着地の衝撃波は即時ではなく<b>毎秒10ブロックで外へ広がる</b>。
      * 距離があれば見てから逃げられるが、近ければ間に合わない。
@@ -676,19 +662,23 @@ public final class KnightDefinition {
                 MotionSpec.Damage.of(LEAP_WAVE_DAMAGE), LEAP_WAVE_SPEED);
         int landing = leap.landingTick();
         int duration = landing + wave.ticksToFullRadius();
-        Animation animation = animation("大ジャンプ衝撃波", duration, false,
-                body, List.of(rot(0, 0, 0, 0), rot(LEAP_START_TICK, 25, 0, 0, SET),
-                        rot(LEAP_START_TICK + 10, -15, 0, 0, STRIKE),
-                        rot(landing - 20, -5, 0, 0, HOLD),
-                        rot(landing, 30, 0, 0, STRIKE), rot(duration, 0, 0, 0)),
-                "頭", List.of(rot(0, 0, 0, 0), rot(LEAP_START_TICK, 15, 0, 0, SET),
-                        rot(landing, -10, 0, 0, STRIKE), rot(duration, 0, 0, 0)),
-                "右腕", List.of(pose(0, 0, 0), pose(LEAP_START_TICK, -0.30, 110, SET),
-                        pose(LEAP_START_TICK + 15, 0, -50, STRIKE),
-                        pose(landing - 15, 0, -60, HOLD),
-                        pose(landing, 0.20, 120, STRIKE), pose(duration, 0, 0)));
-        return new MotionSpec("大ジャンプ衝撃波", Bracing.leaping(grip(animation, body), quadruped(body),
-                LEAP_START_TICK, landing),
+        DuelPose base = DuelPose.Style.LANCE.base;
+        // 跳んでいるあいだは流星槍の構え。両手で掲げた槍を真下へ向け、着地で突き立てる
+        DuelScript script = script()
+                .ready(LEAP_START_TICK, base.with("hy 0.62 lean 26 gy 0.8 gx 0.3 wa 30 tw 30 "
+                        + "rx -0.4 kx 0.4"))
+                .to(LEAP_START_TICK + 8,
+                        DuelMove.LANCE_DAIR.at(DuelMove.LANCE_DAIR.windupFrame())
+                                .with("ry 0 ky 0 hy 1.05"), DuelMove.Ease.OUT)
+                .hold(landing - 3)
+                .to(landing, base.with("hy 0.68 lean 34 gx 0.62 gy 0.95 gz 0.2 wa -58 wz 0 tw 0 "
+                        + "two 1 rx -0.5 kx 0.5"), DuelMove.Ease.IN)
+                .hold(landing + 8)
+                .to(duration, base, DuelMove.Ease.SMOOTH);
+        Animation animation = duel(body).bake("大ジャンプ衝撃波", script,
+                tick -> DuelRig.Footing.airborne(Math.min(ramp((tick - LEAP_START_TICK) / 5.0),
+                        ramp((landing - tick) / 4.0))));
+        return new MotionSpec("大ジャンプ衝撃波", animation,
                 MotionSpec.Idle.between(LEAP_IDLE_MIN, LEAP_IDLE_MAX), Optional.empty(),
                 List.of(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.of(wave), false,
@@ -697,24 +687,17 @@ public final class KnightDefinition {
 
     /** 踏みつけ。両前足を持ち上げて叩きつけ、半径10ブロックに衝撃波を出す。 */
     static MotionSpec stomp() {
-        Animation animation = animation("踏みつけ", 20, false,
-                "人胴", List.of(rot(0, 0, 0, 0), rot(12, -26, 0, 0, SET),
-                        rot(20, 6, 0, 0, STRIKE)),
-                "右前足", List.of(move(0, 0, 0, 0),
-                        new Animation.Keyframe(12,
-                                new Transform(new Vec3(0, 1.30, 0), new Vec3(-35, 0, 0), Vec3.ONE),
-                                SET),
-                        move(20, 0, 0, 0).with(STRIKE)),
-                "左前足", List.of(move(0, 0, 0, 0),
-                        new Animation.Keyframe(12,
-                                new Transform(new Vec3(0, 1.30, 0), new Vec3(-35, 0, 0), Vec3.ONE),
-                                SET),
-                        move(20, 0, 0, 0).with(STRIKE)),
-                "右前脛", List.of(rot(0, 0, 0, 0), rot(12, 78, 0, 0, SET),
-                        rot(20, 0, 0, 0, STRIKE)),
-                "左前脛", List.of(rot(0, 0, 0, 0), rot(12, 66, 0, 0, SET),
-                        rot(20, 0, 0, 0, STRIKE)));
-        return new MotionSpec("踏みつけ", Bracing.quadruped(animation), MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS),
+        DuelPose base = DuelPose.Style.LANCE.base;
+        DuelScript script = script()
+                .ready(15, base.with("lean -14 gx 0.2 gy 1.6 wa 38 tw 40 lx 0.4 ly 1.4"))
+                .to(20, base.with("lean 24 hy 0.88 gx 0.45 gy 1.05 wa 4 tw 10"),
+                        DuelMove.Ease.IN);
+        Animation animation = duel("人胴").bake("踏みつけ", script,
+                tick -> DuelRig.Footing.rearing(tick <= 15
+                        ? DuelMove.Ease.SMOOTH.apply(ramp(tick / 11.0))
+                        : 1 - DuelMove.Ease.IN.apply((tick - 15) / 5.0)));
+        return new MotionSpec("踏みつけ", animation,
+                MotionSpec.Idle.of(MotionSpec.DEFAULT_IDLE_TICKS),
                 Optional.of(new MotionSpec.Parry(0, 20, PARRY_BASE_DAMAGE,
                         PARRY_DAMAGE_INCREASE)),
                 List.of(new MotionSpec.DamageWindow("右前足", 20, 20, MotionSpec.Damage.of(5)),
@@ -727,126 +710,76 @@ public final class KnightDefinition {
 
     // ------------------------------------------------------------ 待機と歩行
 
-    /**
-     * 二足形態の待機。呼吸と首の振りに加え、<b>両足へわずかな体重移動を足した</b>
-     * （実機の指摘「待機モーションを生物らしく」を受けて追加。直立のまま静止する
-     * 生き物はいない）。頭・腕・足のピークをずらし（tick 10・20・26などタイミングを
-     * 分散させる）、全身が1つの時計にきっちり同期して動く機械的な見た目を避けている。
-     */
-    static Animation knightIdle() {
-        return animation("待機", 40, true,
-                "胴", List.of(at(0, 0, -0.06, 0, 2, -8, 0), at(20, 0, -0.01, 0, 0, -8, 0),
-                        at(40, 0, -0.06, 0, 2, -8, 0)),
-                "頭", List.of(rot(0, 4, 4, 0), rot(10, 3, 12, 0), rot(30, 5, -6, 0),
-                        rot(40, 4, 4, 0)),
-                "右腕", sway(26, -10, -18, 3, 20),
-                "右前腕", sway(-58, 50, 0, -3, 22),
-                "槍", sway(4.6, 0, 18, 0, 20),
-                "左腕", sway(6, 0, 13, -4, 18),
-                "左前腕", sway(-24, 0, -8, -3, 24),
-                "右足", sway(-12, -14, -18, -1.5, 26),
-                "右すね", sway(12, 0, 10, 1.5, 26),
-                "左足", sway(4, 16, 17, 1.5, 12),
-                "左すね", sway(6, 0, -10, -1.5, 12),
-                "外套", sway(6, 8, -14, 5, 22),
-                "外套裾", sway(4, 0, -4, 9, 30));
-    }
+    /** 待機のループの長さ（tick）。 */
+    static final int IDLE_LOOP_TICKS = 40;
 
-    /** 二足形態の歩行。左右の足と腕を交互に振る。 */
-    static Animation knightWalk() {
-        return animation("歩行", 20, true,
-                "右足", List.of(rot(0, 0, 0, -4), rot(5, -28, 0, -4), rot(10, 0, 0, -4),
-                        rot(15, 24, 0, -4), rot(20, 0, 0, -4)),
-                "右すね", List.of(rot(0, 26, 0, 3), rot(5, 8, 0, 3), rot(10, 4, 0, 3),
-                        rot(15, 16, 0, 3), rot(20, 26, 0, 3)),
-                "左足", List.of(rot(0, 0, 0, 4), rot(5, 24, 0, 4), rot(10, 0, 0, 4),
-                        rot(15, -28, 0, 4), rot(20, 0, 0, 4)),
-                "左すね", List.of(rot(0, 4, 0, -3), rot(5, 16, 0, -3), rot(10, 26, 0, -3),
-                        rot(15, 8, 0, -3), rot(20, 4, 0, -3)),
-                "右腕", stride(26, -10, -16, 6, 10),
-                "右前腕", stride(-58, 50, 0, -4, 10),
-                "槍", stride(4.6, 0, 18, 0, 10),
-                "左腕", List.of(rot(0, 4, 0, 10), rot(5, -20, 0, 10), rot(10, 4, 0, 10),
-                        rot(15, 24, 0, 10), rot(20, 4, 0, 10)),
-                "左前腕", stride(-26, 0, -6, -8, 10),
-                "胴", List.of(at(0, 0, 0, 0, 5, 0, 0), at(5, 0, 0.06, 0, 5, -4, 0),
-                        at(10, 0, 0, 0, 5, 0, 0), at(15, 0, 0.06, 0, 5, 4, 0),
-                        at(20, 0, 0, 0, 5, 0, 0)),
-                "外套", stride(20, 4, -4, 8, 8),
-                "外套裾", stride(14, 0, 0, 12, 12));
-    }
+    /** 歩行のループの長さ（tick）。 */
+    static final int WALK_LOOP_TICKS = 20;
 
     /**
-     * 四足形態の待機。<b>後足にも体重移動を足し、前足と対角の組で動かす</b>
-     * （{@link #centaurWalk} の対角歩様と同じ組み合わせ——右前足と左後足、左前足と右後足。
-     * 4本の脚がばらばらに動く歩行と、待機で急に脚が地面へ固定される不自然さを避けた。
-     * 実機の指摘「待機モーションを生物らしく」を受けて追加）。
+     * 歩行で脚が1往復する時間（tick）。
+     *
+     * <p>歩幅と移動速度（毎秒6〜7ブロック）から決めてある。<b>足が地面を滑って見えない</b>
+     * 値であり、速さを変えるときはここも合わせる。
      */
-    static Animation centaurIdle() {
-        return animation("待機", 40, true,
-                "人胴", List.of(move(0, 0, -0.08, 0), move(20, 0, -0.02, 0), move(40, 0, -0.08, 0)),
-                "頭", List.of(rot(0, 6, -10, 0), rot(10, 5, -2, 0), rot(30, 7, -20, 0),
-                        rot(40, 6, -10, 0)),
-                "右腕", sway(28, -6, -22, 3, 20),
-                "右前腕", sway(-62, 50, 0, -3, 22),
-                "槍", sway(14.9, 0, 6, 0, 20),
-                "左腕", sway(-4, 0, 14, -4, 18),
-                "左前腕", sway(-26, 0, -8, -3, 24),
-                "右前足", sway(-14, -10, -13, -2, 20),
-                "右前脛", sway(12, 0, 7, 2, 20),
-                "左前足", sway(-24, 10, 19, 2, 20),
-                "左前脛", sway(14, 0, -9, -2, 20),
-                "右後足", sway(20, 8, -14, 2, 20),
-                "右後脛", sway(-16, 0, 8, -2, 20),
-                "左後足", sway(10, -8, 14, -2, 20),
-                "左後脛", sway(-4, 0, -8, 2, 20),
-                "外套", sway(24, 8, -10, 5, 22),
-                "外套裾", sway(12, 0, -4, 9, 30),
-                "尾", sway(-8, 0, 0, 6, 16));
+    static final int WALK_STRIDE_TICKS = 10;
+
+    /** 突進で脚が1往復する時間（tick）。更新間隔（2tick）で動きがつぶれない下限に近い。 */
+    static final int CHARGE_STRIDE_TICKS = 8;
+
+    /** 2回転に使う時間（tick）。1tickで120度を超えない長さである。 */
+    static final int SPIN_TICKS = 9;
+
+    /** 天貫を使う距離（ブロック）。プレイヤーの剣が届く間合いである。 */
+    static final double SKY_PIERCE_RANGE = 3.0;
+
+    /** 第二形態で天貫を使う距離。槍を握る手が高いぶん、足元の相手には近くでしか届かない。 */
+    static final double SKY_PIERCE_RANGE_CENTAUR = 2.5;
+
+    /**
+     * 天貫で槍を立てる位置。原作は空中の相手を狙うため体の真上へ突くが、
+     * ここでは<b>目の前に立つ相手</b>へ当たるよう、1歩ぶん前で立てる。
+     */
+    private static final String SKY_PIERCE_STEP = "hx 0.32 gx 0.95 kx 0.55";
+
+    /** 待機。格闘ゲーム版の構えで呼吸する。 */
+    static Animation stance(DuelRig rig, DuelPose.Style style) {
+        return rig.bake("待機", IDLE_LOOP_TICKS, true,
+                tick -> DuelPose.breathing(style, 2 * Math.PI * tick / IDLE_LOOP_TICKS),
+                tick -> DuelRig.Footing.PLANTED);
     }
 
-    /** 四足形態の歩行。対角の足が同時に出る。 */
-    static Animation centaurWalk() {
-        List<Animation.Keyframe> lead = List.of(rot(0, 0, 0, 0), rot(5, -30, 0, 0),
-                rot(10, 0, 0, 0), rot(15, 26, 0, 0), rot(20, 0, 0, 0));
-        List<Animation.Keyframe> trail = List.of(rot(0, 0, 0, 0), rot(5, 26, 0, 0),
-                rot(10, 0, 0, 0), rot(15, -30, 0, 0), rot(20, 0, 0, 0));
-        // 前へ振り出すあいだだけ膝を曲げ、蹄を地面から浮かせる
-        List<Animation.Keyframe> leadKnee = List.of(rot(0, 34, 0, 0), rot(5, 10, 0, 0),
-                rot(10, 0, 0, 0), rot(15, 12, 0, 0), rot(20, 34, 0, 0));
-        List<Animation.Keyframe> trailKnee = List.of(rot(0, 0, 0, 0), rot(5, 12, 0, 0),
-                rot(10, 34, 0, 0), rot(15, 10, 0, 0), rot(20, 0, 0, 0));
-        return animation("歩行", 20, true,
-                "右前足", lead, "右前脛", leadKnee, "左後足", lead, "左後脛", leadKnee,
-                "左前足", trail, "左前脛", trailKnee, "右後足", trail, "右後脛", trailKnee,
-                "右腕", stride(28, -6, -20, 5, 10),
-                "右前腕", stride(-62, 50, 0, -4, 10),
-                "槍", stride(14.9, 0, 6, 0, 10),
-                "左腕", stride(6, 0, 12, 14, 10),
-                "左前腕", stride(-28, 0, -6, -8, 10),
-                "外套", stride(34, 4, -4, 8, 8),
-                "外套裾", stride(16, 0, 0, 12, 12),
-                "尾", stride(12, 0, 0, 10, 9));
+    /** 歩行。格闘ゲーム版の走りである。 */
+    static Animation gait(DuelRig rig, DuelPose.Style style) {
+        IntToDoubleFunction phase = tick -> 2 * Math.PI * tick / WALK_STRIDE_TICKS;
+        return rig.bake("歩行", WALK_LOOP_TICKS, true,
+                tick -> DuelPose.gait(style, phase.applyAsDouble(tick)),
+                tick -> DuelRig.Footing.run(1, phase.applyAsDouble(tick)));
     }
 
     // ------------------------------------------------------------ 段階
 
     public static RaidSpecies.Phase knightPhaseOne() {
         var behavior = new RaidSpecies.Behavior(MotionSpec.DEFAULT_IDLE_TICKS, 20, 6.0,
-                knightIdle(), knightWalk());
+                stance(duel("胴"), DuelPose.Style.LANCE),
+                gait(duel("胴"), DuelPose.Style.LANCE));
         return new RaidSpecies.Phase("第一形態", 100,
                 List.of(charge(new MotionSpec.Damage(25, 30), 5, "胴"),
                         sweep(new MotionSpec.Damage(22, 28), "胴"),
                         tripleThrust(20, "胴"),
                         fourHit(10.0, 14.0, 11.0, 16.0, "胴"),
-                        leapSlam("胴")),
+                        leapSlam("胴"),
+                        heavyThrust(new MotionSpec.Damage(26, 32), "胴"),
+                        whirl(new MotionSpec.Damage(20, 26), "胴"),
+                        skyPierce(new MotionSpec.Damage(22, 28), "胴")),
                 "槍を叩いて突進を止め、パリイで頭を露出させる。露出中の頭だけが倍率の乗る的である",
                 null, behavior, knightRig());
     }
 
     public static RaidSpecies.Phase knightPhaseTwo() {
         var behavior = new RaidSpecies.Behavior(MotionSpec.DEFAULT_IDLE_TICKS, 20, 7.0,
-                centaurIdle(), centaurWalk());
+                stance(duel("人胴"), DuelPose.Style.LANCE),
+                gait(duel("人胴"), DuelPose.Style.LANCE));
         return new RaidSpecies.Phase("第二形態", 50,
                 List.of(charge(new MotionSpec.Damage(28, 32), 5, "人胴"),
                         sweep(new MotionSpec.Damage(27, 32), "人胴"),
@@ -854,7 +787,10 @@ public final class KnightDefinition {
                         fourHit(12.0, 16.0, 13.0, 18.0, "人胴"),
                         leapSlam("人胴"),
                         orbitCharge(),
-                        stomp()),
+                        stomp(),
+                        heavyThrust(new MotionSpec.Damage(32, 38), "人胴"),
+                        whirl(new MotionSpec.Damage(26, 32), "人胴"),
+                        skyPierce(new MotionSpec.Damage(28, 34), "人胴")),
                 "半身半獣に変身し全モーションが加速。回旋突進と踏みつけが加わる",
                 null, behavior, centaurRig());
     }

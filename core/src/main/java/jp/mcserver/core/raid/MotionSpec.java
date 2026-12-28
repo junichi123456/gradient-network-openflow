@@ -189,6 +189,21 @@ public record MotionSpec(String name, Animation animation, Idle idleAfter,
         }
     }
 
+    /** これより長い判定区間は、振りではなく走りとみなす（tick）。 */
+    private static final int LONGEST_SWING_TICKS = 12;
+
+    /**
+     * 武器を振っている最中か。
+     *
+     * <p>真のあいだ、描画側は姿勢を毎tick送る。突進のように長く当たり続ける区間は
+     * 姿勢がほとんど変わらないため含めない。
+     */
+    public boolean swingingAt(int tick) {
+        return damageWindows.stream().anyMatch(window ->
+                window.durationTicks() <= LONGEST_SWING_TICKS
+                        && tick >= window.fromTick() - 1 && tick <= window.toTick() + 1);
+    }
+
     /** 標準の待機モーションの長さ（tick）。すべての個体で共通（§12.6）。 */
     public static final int DEFAULT_IDLE_TICKS = 80;
 
