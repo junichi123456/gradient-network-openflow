@@ -51,8 +51,12 @@ final class RaidLoot {
             // 「通常と同等」なので、性能はバニラの馬鎧そのままである
             case "horse_armor" -> Material.DIAMOND_HORSE_ARMOR;
             // 騎士は骨である。虚刃の衛士と狂王は生前が人間だったため、人の頭を借りる
-            case "trophy_head" -> "knight".equals(species)
-                    ? Material.WITHER_SKELETON_SKULL : Material.PLAYER_HEAD;
+            // 不帰の巡礼者は顔を見せないので、頭の代わりに編笠を落とす
+            case "trophy_head" -> switch (species) {
+                case "knight" -> Material.WITHER_SKELETON_SKULL;
+                case "pilgrim" -> Material.LEATHER_HELMET;
+                case null, default -> Material.PLAYER_HEAD;
+            };
             default -> Material.PAPER;
         };
     }

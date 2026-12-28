@@ -29,8 +29,7 @@ public final class PoseDump {
         for (int i = 1; i + 3 < args.length; i += 4) {
             if (args[i].equals("pilgrim")) {
                 Rig rig = PilgrimDefinition.rig();
-                poses.add(json(rig, Skeleton.placements(rig, args[i + 2].equals("walk")
-                        ? PilgrimDefinition.walk() : PilgrimDefinition.idle(), Integer.parseInt(args[i + 3]))));
+                poses.add(json(rig, Skeleton.placements(rig, pilgrim(args[i + 2]), Integer.parseInt(args[i + 3]))));
                 continue;
             }
             RaidSpecies boss = args[i].equals("knight")
@@ -54,6 +53,18 @@ public final class PoseDump {
         }
         Files.writeString(Path.of(args[0]), "[" + String.join(",\n", poses) + "]",
                 StandardCharsets.UTF_8);
+    }
+
+    /** 巡礼者の動き。{@code answer:HIGH} や {@code call:LOW} の形で、鈴の身振りも選べる。 */
+    private static Animation pilgrim(String name) {
+        String[] words = name.split(":");
+        return switch (words[0]) {
+            case "walk" -> PilgrimDefinition.walk();
+            case "bared" -> PilgrimDefinition.bared();
+            case "answer" -> PilgrimDefinition.answer(Toll.valueOf(words[1]));
+            case "call" -> PilgrimDefinition.call(Toll.valueOf(words[1]));
+            default -> PilgrimDefinition.idle();
+        };
     }
 
     private static String json(Rig rig, List<Skeleton.Placement> placements) {

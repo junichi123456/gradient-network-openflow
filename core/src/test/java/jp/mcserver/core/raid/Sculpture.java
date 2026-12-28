@@ -84,7 +84,27 @@ final class Sculpture {
         /** 笠の影に沈んだ顔。 */
         SHADED,
         /** 黒い革の長靴。 */
-        LEATHER;
+        LEATHER,
+        /** 亡者の肌と骨。ここから下は葬列の亡者の素材で、足元ほど霧に溶けて欠ける（{@link Mourning}）。 */
+        GHOUL,
+        /** 朽ちた黒褐色の衣。 */
+        RAG,
+        /** 色の抜けた灰色の衣。 */
+        ASH,
+        /** 死に装束の白。 */
+        PALL,
+        /** 頭から被る薄絹。向こうが透ける。 */
+        VEIL,
+        /** 暗い紫に、枯れた赤の花。 */
+        BLOOM,
+        /** 錆びた小札の鎧。 */
+        LAMELLA,
+        /** 巻いた布。 */
+        GAUZE,
+        /** 笠の藁。 */
+        STRAW,
+        /** 亡者の髪。 */
+        TRESS;
 
         boolean glows() {
             return this == EYE || this == EDGE || this == GHOST || this == GHOST_EDGE
@@ -93,7 +113,7 @@ final class Sculpture {
         }
 
         boolean translucent() {
-            return this == GHOST || this == GHOST_EDGE;
+            return this == GHOST || this == GHOST_EDGE || this == VEIL;
         }
     }
 

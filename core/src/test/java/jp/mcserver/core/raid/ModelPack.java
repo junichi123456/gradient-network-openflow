@@ -62,7 +62,10 @@ public final class ModelPack {
         if (args.length > 1 && args[1].equals(PilgrimDefinition.ID)) {
             // 作りかけの見た目を早く確かめるための近道。この種目だけを書き出す
             Map<Integer, String> only = new TreeMap<>();
-            pilgrim(root, only);
+            if (args.length < 3) {
+                pilgrim(root, only);
+            }
+            shades(root, only);
             Files.writeString(items.resolve("paper.json"), dispatch(only), StandardCharsets.UTF_8);
             return;
         }
@@ -87,6 +90,7 @@ public final class ModelPack {
         phantoms(root, dispatch);
         props(root, dispatch);
         pilgrim(root, dispatch);
+        shades(root, dispatch);
 
         Files.writeString(items.resolve("paper.json"), dispatch(dispatch),
                 StandardCharsets.UTF_8);
@@ -139,6 +143,32 @@ public final class ModelPack {
                 baker.write(textures);
             }
         }
+    }
+
+    /** 葬列の亡者。1体が1つのモデルで、送られて消えていく絵を持つ。 */
+    private static void shades(Path root, Map<Integer, String> dispatch) throws IOException {
+        SculptureBaker baker = new SculptureBaker("item/" + PilgrimDefinition.ID + "/shades")
+                .fading(0xFFBFE8D8);
+        Path models = root.resolve("assets/minecraft/models");
+        Files.createDirectories(models.resolve(PilgrimDefinition.ID));
+        for (Procession.Shade shade : Procession.Shade.values()) {
+            String file = PilgrimDefinition.ID + "/shade_" + shade.file();
+            baker.add(models.resolve(file + ".json"), "葬列の亡者 / ID " + shade.model(),
+                    PilgrimShades.of(shade), PilgrimDefinition.PROP_MODEL_SCALE, Vec3.ZERO,
+                    PilgrimShades.DENSITY);
+            dispatch.put(shade.model(), file);
+            List<Integer> fades = shade.fades();
+            for (int i = 0; i < fades.size(); i++) {
+                String faded = file + "_fade" + (i + 1);
+                dispatch.put(fades.get(i), faded);
+                Files.writeString(models.resolve(faded + ".json"),
+                        "{\n  \"__comment\": \"葬列の亡者 / ID " + fades.get(i)
+                                + " / 自動生成（core の ModelPack）\",\n  \"parent\": \"" + file
+                                + "\",\n  \"textures\": { \"skin\": \"item/" + PilgrimDefinition.ID
+                                + "/shades_fade" + (i + 1) + "\" }\n}\n", StandardCharsets.UTF_8);
+            }
+        }
+        baker.write(root.resolve("assets/minecraft/textures"), Procession.Shade.FADES);
     }
 
     /** 不帰の巡礼者。見た目だけを先に作るため、段階を持たずに骨格から直接書き出す。 */

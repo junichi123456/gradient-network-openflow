@@ -1,6 +1,7 @@
 package jp.mcserver.plugin;
 
 import jp.mcserver.core.raid.MadKingDefinition;
+import jp.mcserver.core.raid.Procession;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Display;
@@ -14,7 +15,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * 狂王の飾り1つぶんの表示（玉座・幻の兵・矢・石）。骨格には属さず、自分の位置と向きだけを持つ。
+ * 飾り1つぶんの表示（狂王の玉座・幻の兵・矢・石と、葬列の亡者）。骨格には属さず、自分の位置と
+ * 向きだけを持つ。
  *
  * <p>描いたモデルを使わないとき（{@code /raid model vanilla}）は、バニラの品で代える。
  */
@@ -53,7 +55,9 @@ final class PropDisplay {
             case MadKingDefinition.RIDER_MODEL -> new Vanilla(Material.SADDLE, 2.4f);
             case MadKingDefinition.ARROW_MODEL -> new Vanilla(Material.ARROW, 1.2f);
             case MadKingDefinition.STONE_MODEL -> new Vanilla(Material.COBBLESTONE, 2.0f);
-            default -> new Vanilla(MadKingDefinition.RIDER_FRAMES.contains(modelId)
+            default -> modelId >= Procession.Shade.MONK.model()
+                    ? new Vanilla(Material.SKELETON_SKULL, 1.6f)
+                    : new Vanilla(MadKingDefinition.RIDER_FRAMES.contains(modelId)
                     ? Material.SADDLE : Material.WITHER_SKELETON_SKULL, 1.6f);
         };
     }
@@ -102,6 +106,11 @@ final class PropDisplay {
         entity.setInterpolationDuration(ticks);
         scale = (float) size;
         turn(new Quaternionf().rotateY((float) Math.toRadians(-yawDegrees)));
+    }
+
+    /** 大きさを保ったまま、{@code ticks} かけて向きだけを変える。 */
+    void turnTo(double yawDegrees, int ticks) {
+        morph(scale, yawDegrees, ticks);
     }
 
     /** 向きを保ったまま、{@code ticks} かけて縮める。 */

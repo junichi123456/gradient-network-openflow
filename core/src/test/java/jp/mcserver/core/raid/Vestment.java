@@ -176,7 +176,9 @@ final class Vestment {
                 double k = 0.9 + (broad - 0.5) * 0.5 + (crease < 0.05 ? -0.35 : 0) + 0.5 * edge;
                 return new double[] {30 * k + 42 * shine, 27 * k + 40 * shine, 30 * k + 44 * shine, 255};
             }
-            default -> throw new IllegalStateException("未知の素材: " + finish);
+            default -> {
+                return Mourning.color(finish, at, normal, edge, cloth);
+            }
         }
     }
 

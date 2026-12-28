@@ -10,6 +10,7 @@ import java.util.UUID;
 import jp.mcserver.core.raid.HollowGuardDefinition;
 import jp.mcserver.core.raid.KnightDefinition;
 import jp.mcserver.core.raid.MadKingDefinition;
+import jp.mcserver.core.raid.PilgrimDefinition;
 import jp.mcserver.core.raid.RaidDrop;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -195,6 +196,21 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                                     + "城壁と高台は終わると元に戻ります");
                         }
                     }
+                    case "pilgrim" -> {
+                        // 巡礼路は半径22まで広がる。会場では床の真ん中に合わせる
+                        Location at = RaidArena.isArena(player.getLocation())
+                                ? RaidArena.center(player.getWorld()) : player.getLocation();
+                        PilgrimBoss boss = new PilgrimBoss(this, at);
+                        boss.spawn();
+                        active.add(boss);
+                        player.sendMessage("不帰の巡礼者を召喚しました（参加人数 "
+                                + boss.participants() + " / 体力 " + boss.maxHealth() + "）");
+                        player.sendMessage("§7呼びの並びを覚え、返しの拍で動く: "
+                                + "§6▲跳ぶ §3▼しゃがむ §c■動かない §7・自由");
+                        if (!RaidArena.isArena(player.getLocation())) {
+                            player.sendMessage("§7半径30の平らな場所か、会場（/raid warp）で戦ってください");
+                        }
+                    }
                     case "hollow" -> {
                         HollowGuardBoss boss = new HollowGuardBoss(this, player.getLocation());
                         boss.spawn();
@@ -299,6 +315,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
             KnightDefinition.useAuthoredModels(true);
             HollowGuardDefinition.useAuthoredModels(true);
             MadKingDefinition.useAuthoredModels(true);
+            PilgrimDefinition.useAuthoredModels(true);
         }
     }
 
@@ -317,10 +334,12 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         KnightDefinition.useAuthoredModels(authored);
         HollowGuardDefinition.useAuthoredModels(authored);
         MadKingDefinition.useAuthoredModels(authored);
+        PilgrimDefinition.useAuthoredModels(authored);
         int reborn = 0;
         List<Location> knightPlaces = new ArrayList<>();
         List<Location> hollowPlaces = new ArrayList<>();
         List<Location> kingPlaces = new ArrayList<>();
+        List<Location> pilgrimPlaces = new ArrayList<>();
         for (RaidBoss boss : active) {
             if (boss instanceof KnightBoss knight) {
                 knightPlaces.add(knight.location());
@@ -328,6 +347,8 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                 hollowPlaces.add(hollowGuard.location());
             } else if (boss instanceof MadKingBoss king) {
                 kingPlaces.add(king.stageCenter());
+            } else if (boss instanceof PilgrimBoss pilgrim) {
+                pilgrimPlaces.add(pilgrim.stageCenter());
             }
         }
         active.removeIf(boss -> {
@@ -351,6 +372,12 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         }
         for (Location place : kingPlaces) {
             MadKingBoss boss = new MadKingBoss(this, place);
+            boss.spawn();
+            active.add(boss);
+            reborn++;
+        }
+        for (Location place : pilgrimPlaces) {
+            PilgrimBoss boss = new PilgrimBoss(this, place);
             boss.spawn();
             active.add(boss);
             reborn++;

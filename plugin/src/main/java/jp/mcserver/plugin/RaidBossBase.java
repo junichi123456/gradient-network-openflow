@@ -314,6 +314,11 @@ abstract class RaidBossBase implements RaidBoss {
         trackTarget();
         tickSpecial();
 
+        if (state != State.ENTER && conducts()) {
+            conduct();
+            onTickEnd();
+            return;
+        }
         switch (state) {
             case ENTER -> descend();
             case IDLE -> {
@@ -357,6 +362,29 @@ abstract class RaidBossBase implements RaidBoss {
             returnWalkTarget = RETURN_WALK_MIN_TICKS
                     + random.nextInt(RETURN_WALK_MAX_TICKS - RETURN_WALK_MIN_TICKS + 1);
         }
+    }
+
+    /** いま {@link #play} で流している動きの名前。 */
+    private String playing;
+
+    /**
+     * 動きを、個体の決めた時刻で流す。別の動きへ移るときは、いまの姿勢からつなぐ。
+     *
+     * @param tick 動きの中の時刻
+     */
+    void play(Animation animation, int tick) {
+        if (!animation.name().equals(playing)) {
+            playing = animation.name();
+            transition.begin(lastPose);
+        }
+        if (totalTick % BossRig.UPDATE_INTERVAL != 0) {
+            return;
+        }
+        Map<String, Transform> sampled = new HashMap<>();
+        for (String part : animation.animatedParts()) {
+            sampled.put(part, animation.sample(part, tick));
+        }
+        applyPose(sampled, BossRig.UPDATE_INTERVAL);
     }
 
     private void animateLoop(Animation animation) {
@@ -856,6 +884,63 @@ abstract class RaidBossBase implements RaidBoss {
     //
     // 既定の動きは、騎士型と虚刃の衛士がこれまで持っていた動きそのものである。
 
+    /**
+     * 待機・接近・技の周期を使わず、進み方をすべて個体が決めるか。true なら、登場の落下が
+     * 終わったあと、毎tick {@link #conduct()} だけが呼ばれる（不帰の巡礼者）。
+     */
+    protected boolean conducts() {
+        return false;
+    }
+
+    /** {@link #conducts()} の個体の1tick。 */
+    protected void conduct() {
+    }
+
+    /** 体を向ける方（度）を個体が決めるときに返す。null なら最も近い相手を向く。 */
+    protected Double ownYaw() {
+        return null;
+    }
+
+    /** 体力バーに出す、いまの技の名前。無ければ null。 */
+    protected String caption() {
+        return state == State.MOTION && motion != null ? motion.name() : null;
+    }
+
+    /** 個体の体に、ダメージが通った直後に呼ばれる。 */
+    protected void onDealt(Player attacker, double dealt) {
+    }
+
+    /** 激昂したことを告げる言葉（チャットと、画面の下の段）。 */
+    protected String[] enrageWords() {
+        return new String[] {"§4激昂した — 待機が縮み、弱点が閉じる", "§7弱点が閉じた。前に出て捌け"};
+    }
+
+    /** 停滞の計測をやり直す。何を停滞とみなすかを、個体が決めるときに使う。 */
+    void calm() {
+        rage.landedHit();
+    }
+
+    double damageMultiplier() {
+        return rage.damageMultiplier();
+    }
+
+    /** 弱点が開いているか。 */
+    boolean exposed() {
+        return parts.exposed();
+    }
+
+    /** 離れた場所へ移る。滑って見えないよう、表示を作り直す。 */
+    void reappear(Location at, double yawDegrees) {
+        rig.despawn();
+        rig = new BossRig(species.rigFor(phase), at);
+        rig.spawn();
+        bodyYaw = normalizeDegrees(yawDegrees);
+        lastPose = new HashMap<>();
+        playing = null;
+        wasExposed = false;
+        transition.clear();
+    }
+
     /** 技を始めた直後に呼ばれる。 */
     protected void onMotionStart(MotionSpec started) {
     }
@@ -1153,6 +1238,7 @@ abstract class RaidBossBase implements RaidBoss {
         health -= result.dealt();
         contribution.merge(attacker.getUniqueId(), result.dealt(), Double::sum);
         accumulateParry(result.dealt(), attacker);
+        onDealt(attacker, result.dealt());
 
         if (result.critical()) {
             attacker.sendMessage(String.format("§c会心 %s に %.1f（×%.1f / 残り %.0f）",
@@ -1228,9 +1314,10 @@ abstract class RaidBossBase implements RaidBoss {
     }
 
     private void onEnrage() {
-        announce("§4激昂した — 待機が縮み、弱点が閉じる");
+        String[] words = enrageWords();
+        announce(words[0]);
         playEnrageEffect();
-        title("§4激 昂", "§7弱点が閉じた。前に出て捌け");
+        title("§4激 昂", words[1]);
     }
 
     private void updateBar() {
@@ -1238,8 +1325,9 @@ abstract class RaidBossBase implements RaidBoss {
         bar.setProgress(progress);
         StringBuilder title = new StringBuilder(
                 "§f" + species.displayName() + " §7— " + phase.name());
-        if (state == State.MOTION && motion != null) {
-            title.append(" §e▶ ").append(motion.name());
+        String caption = caption();
+        if (caption != null) {
+            title.append(" §e▶ ").append(caption);
         }
         if (rage.enraged()) {
             title.append(" §4[激昂]");
@@ -1282,6 +1370,7 @@ abstract class RaidBossBase implements RaidBoss {
         parts = new PartTracker(species.rigFor(phase));
         rig.spawn();
         lastPose = new HashMap<>();
+        playing = null;
         transition.clear();
         enter(State.IDLE);
         announce("§5" + phase.name() + " へ移行 — " + phase.gimmick());
@@ -1470,6 +1559,10 @@ abstract class RaidBossBase implements RaidBoss {
             bodyYaw = Facing.follow(bodyYaw, travelYaw, before, CUT_TURN_DEGREES,
                     TURN_MIN_STEP_DEGREES, CUT_TURN_RATIO);
             return bodyYaw;
+        }
+        Double own = ownYaw();
+        if (own != null) {
+            return turnToward(own);
         }
         if (state == State.MOTION && motion.orbit().isPresent()) {
             // 回旋から突進へは、走りながら鋭く切り返す。ふだんの速さで回ると横滑りして見える

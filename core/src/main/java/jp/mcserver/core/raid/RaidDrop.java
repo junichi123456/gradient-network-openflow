@@ -117,6 +117,7 @@ public final class RaidDrop {
         return switch (species) {
             case "hollow_guard" -> "虚刃";
             case MadKingDefinition.ID -> "狂王";
+            case PilgrimDefinition.ID -> "不帰";
             default -> KNIGHT_TITLE;
         };
     }
@@ -126,6 +127,7 @@ public final class RaidDrop {
         return switch (species) {
             case "hollow_guard" -> "虚刃の衛士";
             case MadKingDefinition.ID -> "覇権の狂王";
+            case PilgrimDefinition.ID -> "不帰の巡礼者";
             default -> "騎士型";
         };
     }
@@ -135,8 +137,14 @@ public final class RaidDrop {
     /** 1人ぶんのドロップを、その個体の呼び名で決める。中身の種類と確率はどの個体も同じである。 */
     public static List<Grant> roll(RandomGenerator random, String species) {
         return roll(random).stream().map(grant -> new Grant(grant.id(),
-                grant.displayName().replace(KNIGHT_TITLE, title(species)), grant.amount(),
-                grant.copyable())).toList();
+                named(grant.displayName(), species), grant.amount(), grant.copyable())).toList();
+    }
+
+    /** 個体の呼び名を付けた品の名前。巡礼者は顔を見せないので、頭の代わりに編笠を落とす。 */
+    private static String named(String name, String species) {
+        String own = name.replace(KNIGHT_TITLE, title(species));
+        return PilgrimDefinition.ID.equals(species) && name.endsWith("頭")
+                ? title(species) + "の編笠" : own;
     }
 
     /** 1人ぶんのドロップを決める。確定枠 + 抽選枠1つ。 */

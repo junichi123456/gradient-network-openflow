@@ -854,8 +854,6 @@ final class PilgrimSculpture {
     // ------------------------------------------------------------------ 頭と笠
 
     private static void head(Sculpture s) {
-        s.cone(HAIR, 10, p(0, -3.4, -1.2), 2.2, p(0, 0.6, -0.8), 2.75);
-        s.cone(HAIR, 10, p(0, 0.6, -0.8), 2.75, p(0, 4.4, -0.6), 2.0);
         double[] heights = {-4.7, -4.42, -4.1, -3.8, -3.5, -3.25, -3.05, -2.88, -2.72, -2.58, -2.46, -2.34,
                 -2.20, -2.0, -1.80, -1.60, -1.40, -1.18, -0.80, 0.2, 1.6, 3.2};
         int across = 24;
@@ -866,23 +864,127 @@ final class PilgrimSculpture {
             }
         }
         s.shell(SHADED, mesh, 0.35, false, false);
-        // 笠の下から肩へ落ちる黒髪。先は細く、ばらける
-        Random random = new Random(4);
-        for (int i = 0; i < 22; i++) {
-            double a = Math.toRadians(62 + 236.0 * i / 21);
-            boolean front = Math.cos(a) > -0.2;
-            double r = 2.45 + 0.35 * random.nextDouble();
-            double end = (front ? -4.6 : -5.6) - 3.0 * random.nextDouble();
+        hair(s);
+    }
+
+    /** うなじで束ねる所と、束ねた髪が襟を越えて羽織の背へ落ちる道筋（頭の中の位置。頭は 0.64 倍で描く）。 */
+    private static final double[] TIE = {0, -1.75, -4.15};
+    private static final double[][] TAIL = {{0, -1.75, -4.15}, {0.05, -2.5, -6.15}, {0.10, -4.3, -7.55},
+            {0.06, -8.2, -7.70}, {-0.12, -13.0, -7.55}, {-0.18, -18.0, -7.85}, {0.05, -23.0, -8.55}};
+
+    /**
+     * 黒髪。頭のつむじから後ろへ撫で付け、うなじで金の元結に束ねて、背へ長く垂らす。
+     * 顔の両脇だけは束ねずに、肩へ落とす。
+     */
+    private static void hair(Sculpture s) {
+        // 頭の丸み。房のすき間から地が見えないよう、下敷きにする
+        double[][][] skull = new double[7][16][];
+        for (int v = 0; v < skull.length; v++) {
+            double polar = Math.toRadians(-52 + 126.0 * v / 6);
+            for (int u = 0; u < 16; u++) {
+                double a = 2 * Math.PI * u / 16;
+                skull[v][u] = scalp(a, polar, 0.0);
+            }
+        }
+        s.shell(HAIR, skull, 0.3, true, false);
+        Random random = new Random(11);
+        // 撫で付けた房。つむじから頭の丸みに沿い、うなじへ集まる
+        for (int layer = 0; layer < 2; layer++) {
+            int count = layer == 0 ? 15 : 12;
+            for (int i = 0; i < count; i++) {
+                double t = (i + (layer == 0 ? 0.5 : 0.1 + 0.8 * random.nextDouble())) / count;
+                double a = Math.toRadians(68 + 224 * t);
+                double lift = 0.10 + 0.16 * layer + 0.08 * random.nextDouble();
+                double wide = layer == 0 ? 0.52 : 0.24 + 0.12 * random.nextDouble();
+                double back = -Math.cos(a);
+                double[][] path = new double[8][];
+                double[] radii = new double[8];
+                for (int k = 0; k < 6; k++) {
+                    double f = k / 5.0;
+                    double polar = Math.toRadians(70 - (78 + 26 * back) * f);
+                    double[] q = scalp(a + (Math.PI - a) * 0.42 * f * f, polar, lift);
+                    path[k] = q;
+                    radii[k] = wide * (0.62 + 0.38 * Math.sin(Math.PI * Math.min(1, f + 0.25)));
+                }
+                double side = Math.sin(a);
+                path[6] = p(side * 0.62, TIE[1] + 0.62, TIE[2] + 0.42 - 0.10 * layer);
+                path[7] = p(side * 0.34, TIE[1], TIE[2] + 0.10 * Math.cos(i * 2.1));
+                radii[6] = wide * 0.62;
+                radii[7] = wide * 0.42;
+                s.tube(HAIR, 4, radii, path);
+            }
+        }
+        // 元結。金の紐を三巻きして、端を垂らす
+        for (int i = 0; i < 3; i++) {
+            double[][] ring = new double[12][];
+            for (int k = 0; k < 12; k++) {
+                double a = 2 * Math.PI * k / 12;
+                double x = Math.sin(a) * 0.80;
+                double z = Math.cos(a) * 0.62;
+                ring[k] = p(TIE[0] + x, TIE[1] - 0.05 - i * 0.30 + z * 0.42, TIE[2] - 0.08 - i * 0.15 + z * 0.90);
+            }
+            s.loop(GILT, 5, 0.17, ring);
+        }
+        for (int side = -1; side <= 1; side += 2) {
+            s.tube(GILT, 5, new double[] {0.13, 0.12, 0.11, 0.17, 0.05}, p(side * 0.4, -2.2, -5.9), p(side * 1.0, -3.0, -7.5),
+                    p(side * 1.35, -5.4, -8.45), p(side * 1.30, -8.6, -8.55), p(side * 1.32, -9.6, -8.55));
+        }
+        // 束ねた髪。元結の下で膨らみ、先へ行くほど細く散る
+        for (int i = 0; i < 19; i++) {
+            double ring = i < 6 ? 0.45 : 1.0;
+            double a = 2 * Math.PI * i / (i < 6 ? 6 : 13) + 0.3;
+            double stop = 0.72 + 0.28 * random.nextDouble();
+            double phase = random.nextDouble() * 6;
+            double wide = 0.42 + 0.14 * random.nextDouble();
+            double[][] path = new double[8][];
+            double[] radii = new double[8];
+            for (int k = 0; k < 8; k++) {
+                double f = k / 7.0;
+                double[] c = tail(f * stop);
+                double belly = 0.36 + 1.30 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.06 + f * 0.62)), 0.8);
+                double wave = 0.22 * Math.sin(phase + f * 6.5) * f;
+                path[k] = p(c[0] + Math.sin(a) * belly * ring + wave, c[1], c[2] + Math.cos(a) * belly * 0.42 * ring);
+                radii[k] = k == 7 ? 0.03 : wide * (0.62 + 0.55 * Math.sin(Math.PI * Math.min(1, 0.12 + f * 0.75))) * (1 - 0.55 * f * f);
+            }
+            s.tube(HAIR, 5, radii, path);
+        }
+        // 顔の両脇から肩へ落ちる髪。先は細く、ばらける
+        for (int i = 0; i < 12; i++) {
+            double t = (i % 6 + 0.5) / 6;
+            double sign = i < 6 ? 1 : -1;
+            double a = Math.toRadians(58 + 48 * t) * sign;
+            double r = 2.45 + 0.30 * random.nextDouble();
+            double end = -4.8 - 3.2 * random.nextDouble();
             double x = Math.sin(a) * r;
             double z = Math.cos(a) * r - 0.7;
-            double bend = (random.nextDouble() - 0.5) * 1.8;
-            double wide = 0.30 + 0.30 * random.nextDouble();
-            double nape = front ? 1.02 : 0.80;
-            s.tube(HAIR, 4, new double[] {wide, wide, wide * 0.80, wide * 0.50, 0.03},
-                    p(x * 0.96, 1.6, z), p(x * 1.04, -0.8, z), p(x * nape - bend * 0.35, end * 0.42, z + (front ? 0.10 : 0.45)),
-                    p(x * (nape + 0.10) + bend * 0.5, end * 0.74, z + (front ? 0.35 : -0.10)),
-                    p(x * 1.30 + bend * 1.3, end, z + (front ? 0.5 : -1.1)));
+            double bend = (random.nextDouble() - 0.5) * 1.6;
+            double wide = 0.26 + 0.24 * random.nextDouble();
+            s.tube(HAIR, 5, new double[] {wide * 0.7, wide, wide, wide * 0.80, wide * 0.50, 0.03},
+                    p(x * 0.80, 2.9, z * 0.8), p(x * 1.0, 1.4, z), p(x * 1.05, -0.8, z + 0.05),
+                    p(x * 1.03 - bend * 0.35, end * 0.42, z + 0.12),
+                    p(x * 1.13 + bend * 0.5, end * 0.74, z + 0.35), p(x * 1.30 + bend * 1.3, end, z + 0.5));
         }
+        // うなじのおくれ毛
+        for (int i = 0; i < 6; i++) {
+            double x = (i < 3 ? 1 : -1) * (0.9 + 0.45 * (i % 3));
+            double end = -3.6 - 1.6 * random.nextDouble();
+            s.tube(HAIR, 4, new double[] {0.16, 0.18, 0.13, 0.02}, p(x, 0.0, -3.1), p(x * 1.05, -1.3, -3.9),
+                    p(x * 1.15, -2.7, -5.6), p(x * 1.45, end, -7.1));
+        }
+    }
+
+    /** 頭の丸みの上の点。{@code polar} は上下の角（ラジアン。頂が 90 度）。 */
+    private static double[] scalp(double a, double polar, double lift) {
+        double flat = Math.cos(polar);
+        return p(Math.sin(a) * flat * (2.42 + lift), 0.75 + Math.sin(polar) * (3.35 + lift),
+                -0.72 + Math.cos(a) * flat * (2.72 + lift));
+    }
+
+    /** 束ねた髪の道筋の、{@code t}（0〜1）の位置。 */
+    private static double[] tail(double t) {
+        double at = Math.max(0, Math.min(1, t)) * (TAIL.length - 1);
+        int i = Math.min(TAIL.length - 2, (int) at);
+        return mix(TAIL[i], TAIL[i + 1], at - i);
     }
 
     /** 編笠。縁の雷文と、先の金の飾り。 */
@@ -914,13 +1016,6 @@ final class PilgrimSculpture {
                     p(0, -0.72, 1.55), p(0, 0.35, 0.42), p(0, -0.20, 1.05), p(-0.30, -0.28, 0.95), p(0.30, -0.28, 0.95),
                     p(0, -0.42, 0.9)));
         }
-        // 頭に当たる輪
-        double[][] band = new double[18][];
-        for (int i = 0; i < 18; i++) {
-            double a = 2 * Math.PI * i / 18;
-            band[i] = p(Math.sin(a) * 2.25, 0.9, Math.cos(a) * 2.45);
-        }
-        s.loop(SILK, 4, 0.32, band);
     }
 
     private static double hatHeight(double r) {
@@ -932,37 +1027,124 @@ final class PilgrimSculpture {
     /**
      * 肘から先。右手は杖を握り、左手は力を抜いて垂らす。
      *
-     * @param grip 杖（前後に通る）を握る手か。右手の形で書く
+     * @param grip 杖（前後に通る）を握る手か。どちらも右手の形で書く
      */
     private static void forearm(Sculpture s, boolean grip) {
-        s.tube(SILK, 8, new double[] {0.70, 0.98, 0.92}, p(0, -4.6, 0), p(0, -5.2, 0), p(0, -5.9, 0));
-        s.tube(PALE, 8, new double[] {0.74, 0.66, 0.70}, p(0, -5.2, 0), p(0, -6.4, 0), p(0.12, -7.0, 0));
-        s.cone(GILT, 9, p(0, -5.95, 0), 0.86, p(0, -6.2, 0), 0.84);
-        if (grip) {
-            s.at(0.80, 0, 0, () -> s.scaled(0.46, 1, 1.12, () -> s.tube(PALE, 9,
-                    new double[] {0.55, 0.92, 1.02, 0.96, 0.52}, p(-0.5, -6.35, 0), p(0, -6.9, 0), p(0.1, -7.7, 0),
-                    p(0, -8.5, 0), p(-0.2, -8.95, 0))));
-            for (int i = 0; i < 4; i++) {
-                double z = -0.90 + i * 0.60;
-                double r = i == 3 ? 0.24 : 0.28;
-                finger(s, r, p(0.80, -7.0, z), p(-0.36, -6.98, z), p(-0.84, -7.72, z), p(-0.30, -8.52, z * 0.97));
-            }
-            finger(s, 0.30, p(0.85, -7.5, 1.05), p(0.30, -7.05, 1.50), p(-0.45, -7.15, 1.55), p(-0.95, -7.65, 1.35));
-        } else {
-            s.scaled(0.42, 1, 1.10, () -> s.tube(PALE, 9, new double[] {0.60, 0.88, 1.02, 0.96, 0.60},
-                    p(0.1, -6.5, 0), p(0.1, -7.1, 0), p(0.15, -7.8, 0), p(0.1, -8.4, 0), p(0, -8.8, 0)));
-            for (int i = 0; i < 4; i++) {
-                double z = -0.84 + i * 0.56;
-                double k = i == 0 ? 0.80 : i == 3 ? 0.92 : 1;
-                finger(s, 0.26, p(0.05, -8.4, z), p(0.02, -8.4 - 1.05 * k, z * 1.08), p(-0.32, -8.4 - 1.90 * k, z * 1.12),
-                        p(-0.86, -8.4 - 2.6 * k, z * 1.12));
-            }
-            finger(s, 0.29, p(0, -7.3, 0.7), p(-0.25, -7.9, 1.32), p(-0.5, -8.6, 1.62), p(-0.9, -9.3, 1.55));
+        s.tube(SILK, 9, new double[] {0.70, 0.96, 0.88}, p(0, -4.55, 0), p(0, -4.8, 0), p(0, -5.2, 0));
+        s.cone(GILT, 10, p(0, -5.15, 0), 0.80, p(0, -5.42, 0), 0.78);
+        // 杖を握るときは、親指が杖の上の端（奥）を向く
+        s.at(0, 0, 0, 0, grip ? 180 : 0, 0, () -> hand(s, grip));
+    }
+
+    /**
+     * 右手。指先が -Y、親指が +Z、手のひらが +X を向く。
+     *
+     * <p>手首から4本の中手骨を扇に広げ、その先に節ごとに折れる指を継ぐ。甲には骨の筋が出る。
+     */
+    private static void hand(Sculpture s, boolean grip) {
+        // 手首。横に広く、前後に薄い
+        s.scaled(0.74, 1, 1, () -> s.tube(PALE, 10, new double[] {0.66, 0.62, 0.70}, p(0, -5.1, 0),
+                p(0, -5.8, 0), p(grip ? -0.16 : 0, -6.3, 0)));
+        double[] spread = {0.86, 0.29, -0.28, -0.82};
+        double[] thick = {0.31, 0.32, 0.30, 0.26};
+        double[][] bones = {{1.25, 0.86, 0.72}, {1.38, 0.96, 0.76}, {1.28, 0.90, 0.74}, {1.02, 0.68, 0.64}};
+        double[][] curl = grip
+                ? new double[][] {{50, 118, 176}, {54, 122, 182}, {57, 126, 186}, {62, 134, 192}}
+                : new double[][] {{4, 20, 32}, {9, 30, 46}, {14, 38, 56}, {20, 46, 66}};
+        double[] reach = grip ? new double[] {-8.36, -8.42, -8.36, -8.20} : new double[] {-8.66, -8.84, -8.68, -8.36};
+        double out = grip ? -1.00 : -0.10;
+        double[][] knuckles = new double[4][];
+        for (int i = 0; i < 4; i++) {
+            knuckles[i] = p(out + (i == 1 || i == 2 ? -0.06 : 0.04), reach[i], spread[i]);
+        }
+        // 手のひら。指の付け根へ向かって広がる
+        for (int i = 0; i < 3; i++) {
+            double[] a = knuckles[i];
+            double[] b = knuckles[i + 1];
+            double z0 = spread[i] * 0.62;
+            double z1 = spread[i + 1] * 0.62;
+            double wrist = grip ? -0.14 : 0;
+            s.hull(PALE, p(wrist - 0.20, -6.15, z0), p(wrist - 0.20, -6.15, z1), p(wrist + 0.34, -6.15, z0),
+                    p(wrist + 0.34, -6.15, z1), p(a[0] - 0.16, a[1], a[2]), p(b[0] - 0.16, b[1], b[2]),
+                    p(a[0] + 0.32, a[1] - 0.05, a[2]), p(b[0] + 0.32, b[1] - 0.05, b[2]));
+        }
+        for (int i = 0; i < 4; i++) {
+            double[] k = knuckles[i];
+            double r = thick[i];
+            double wrist = grip ? -0.20 : -0.08;
+            // 甲の筋と、付け根の関節
+            s.tube(PALE, 6, new double[] {0.20, r * 0.80, r * 0.90, r * 0.92}, p(wrist, -6.0, spread[i] * 0.52),
+                    p(wrist * 0.6 + k[0] * 0.4, -6.75, spread[i] * 0.72), p(wrist * 0.2 + k[0] * 0.8, -7.7, spread[i] * 0.92), k);
+            finger(s, k, bones[i], curl[i], r, (i - 1.4) * (grip ? 0.5 : 4.2));
+        }
+        // 親指とその付け根の膨らみ
+        double[][] thumb = grip
+                ? new double[][] {p(-0.24, -6.15, 0.46), p(-0.34, -6.95, 1.16), p(0.52, -7.28, 1.52), p(1.02, -8.10, 1.42)}
+                : new double[][] {p(0.10, -6.25, 0.48), p(0.36, -7.18, 1.24), p(0.56, -8.02, 1.56), p(0.76, -8.72, 1.60)};
+        s.tube(PALE, 7, new double[] {0.42, 0.40}, thumb[0], thumb[1]);
+        digit(s, 0.33, thumb[1], thumb[2], thumb[3]);
+        if (!grip) {
+            s.scaled(0.8, 1, 1, () -> s.tube(PALE, 7, new double[] {0.30, 0.50, 0.44, 0.16}, p(0.16, -6.2, 0.32),
+                    p(0.32, -6.8, 0.56), p(0.38, -7.5, 0.72), p(0.30, -8.2, 0.70)));
         }
     }
 
-    private static void finger(Sculpture s, double r, double[] a, double[] b, double[] c, double[] d) {
-        s.tube(PALE, 6, new double[] {r, r * 1.04, r * 0.94, r * 0.66}, a, b, c, d);
+    /**
+     * 付け根から先へ、節ごとに折れる指1本。
+     *
+     * @param curl 節ごとの曲がり（度）。まっすぐ伸びて 0、手のひらへ折れるほど大きい
+     */
+    private static void finger(Sculpture s, double[] knuckle, double[] bones, double[] curl, double r, double fan) {
+        double[][] joints = new double[4][];
+        joints[0] = knuckle;
+        for (int i = 0; i < 3; i++) {
+            double a = Math.toRadians(curl[i]);
+            joints[i + 1] = p(joints[i][0] + Math.sin(a) * bones[i], joints[i][1] - Math.cos(a) * bones[i],
+                    joints[i][2] - Math.sin(Math.toRadians(fan)) * bones[i]);
+        }
+        digit(s, r, joints);
+    }
+
+    /** 節の並びに沿う指。関節が膨らみ、節の途中は細い。先に黒く塗った爪が付く。 */
+    private static void digit(Sculpture s, double r, double[]... joints) {
+        int n = joints.length - 1;
+        double[][] path = new double[n * 2 + 2][];
+        double[] radii = new double[path.length];
+        for (int i = 0; i < n; i++) {
+            double k = 1 - 0.09 * i;
+            path[i * 2] = joints[i];
+            radii[i * 2] = r * k;
+            path[i * 2 + 1] = mix(joints[i], joints[i + 1], 0.5);
+            radii[i * 2 + 1] = r * k * 0.84;
+        }
+        double[] tip = joints[n];
+        path[n * 2] = tip;
+        radii[n * 2] = r * 0.66;
+        path[n * 2 + 1] = mix(joints[n - 1], tip, 1.0 + 0.16 / Sculpture.distance(joints[n - 1], tip));
+        radii[n * 2 + 1] = r * 0.30;
+        s.tube(PALE, 7, radii, path);
+        // 爪は、指の折れる外側に付く
+        double[] along = Sculpture.normalize(Sculpture.subtract(tip, joints[n - 1]));
+        double[] before = Sculpture.normalize(Sculpture.subtract(joints[n - 1], joints[n - 2]));
+        double[] bend = Sculpture.subtract(before, Sculpture.scale(along, Sculpture.dot(before, along)));
+        double[] up = Sculpture.normalize(bend);
+        double[] side = Sculpture.cross(along, up);
+        double[][] nail = new double[8][];
+        for (int i = 0; i < 8; i++) {
+            double x = (i & 1) == 0 ? -1 : 1;
+            double y = (i & 2) == 0 ? 0 : 1;
+            double t = (i & 4) == 0 ? -0.30 : 0.26;
+            nail[i] = new double[3];
+            for (int k = 0; k < 3; k++) {
+                nail[i][k] = tip[k] + along[k] * t + side[k] * x * r * (t < 0 ? 0.50 : 0.34)
+                        + up[k] * r * (y == 0 ? 0.40 : t < 0 ? 0.90 : 0.72);
+            }
+        }
+        s.hull(SILK, nail);
+    }
+
+    private static double[] mix(double[] a, double[] b, double t) {
+        return p(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
     }
 
     // ------------------------------------------------------------------ 足

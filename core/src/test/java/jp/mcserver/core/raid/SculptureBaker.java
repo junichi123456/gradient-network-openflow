@@ -82,6 +82,20 @@ final class SculptureBaker {
         parts.add(new Part(file, comment, sculpture, solids, panels, scale));
     }
 
+    /** 実際に描く面の数。ほかの塊に埋もれて見えない面は、書き出さないので数えない。 */
+    static int visibleFaces(Sculpture sculpture) {
+        List<Sculpture.Solid> solids = sculpture.solids();
+        int count = 0;
+        for (Sculpture.Solid solid : solids) {
+            for (Sculpture.Face face : solid.faces()) {
+                if (!solid.buried(face) && !hidden(face, solid, solids)) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
     private record Part(Path file, String comment, Sculpture shape,
                         List<Sculpture.Solid> solids,
                         List<Panel> panels, double scale) {
@@ -329,6 +343,15 @@ final class SculptureBaker {
 
     // ------------------------------------------------------------------ 書き出し
 
+    /** 欠ける直前に光る色。 */
+    private int ember = 0xFFA48CFF;
+
+    /** 消えていく絵の、欠ける直前に光る色を変える。 */
+    SculptureBaker fading(int color) {
+        ember = color;
+        return this;
+    }
+
     /** 画素ごとの、欠け始める早さ（0〜1。小さいほど早い）。欠けた絵を作るときだけ使う。 */
     private float[][] life;
 
@@ -380,7 +403,7 @@ final class SculptureBaker {
             for (int x = 0; x < image.getWidth(); x++) {
                 int color = image.getRGB(x, y);
                 if (color >>> 24 != 0 && life[y][x] > gone) {
-                    out.setRGB(x, y, life[y][x] < gone + 0.10 ? 0xFFA48CFF : color);
+                    out.setRGB(x, y, life[y][x] < gone + 0.10 ? ember : color);
                 }
             }
         }
