@@ -5,7 +5,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File E:\raid-dev\resourcepack\sync-pack.ps1
 #
-# 置き場所が違うときは -Packs で渡す。26.3 のインスタンスのフォルダを指すこと。
+# 置き場所が違うときは -Packs で渡す。遊ぶ版（26.4.1）のインスタンスのフォルダを指すこと。
 #
 #   ... -File E:\raid-dev\resourcepack\sync-pack.ps1 -Packs "<インスタンス>\.minecraft\resourcepacks"
 #
@@ -13,7 +13,7 @@
 # PowerShell 5.1 が ANSI として読み、日本語のコメントが化けて構文が壊れる。
 
 param(
-    [string]$Packs = "C:\Users\junem\AppData\Roaming\.minecraft\mods\MultiMC\instances\26.3\.minecraft\resourcepacks"
+    [string]$Packs = "C:\Users\junem\AppData\Roaming\.minecraft\mods\MultiMC\instances\26.4.1\.minecraft\resourcepacks"
 )
 $dest = Join-Path $packs "raid-dev"
 

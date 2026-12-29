@@ -17,13 +17,13 @@ repositories {
 }
 
 dependencies {
-    // 対象バージョンに合わせて差し替える。1.26.3 へ移行(最新版に追従。rail_infra_spec.md)。
-    // 1.26.3 の Paper バージョン文字列は「1.26.3-R0.1-SNAPSHOT」形式ではなく
-    // 「26.3.build.<ビルド番号>-stable」形式（初期は末尾が -alpha）(実機での repo.papermc.io 閲覧で確認済み)。
+    // 対象バージョンに合わせて差し替える。いまは 26.4.1(最新版に追従。rail_infra_spec.md)。
+    // Paper のバージョン文字列は「26.4.1-R0.1-SNAPSHOT」形式ではなく
+    // 「26.4.1.build.<ビルド番号>-beta」形式（末尾は -alpha → -beta → -stable と進む）(実機での repo.papermc.io 閲覧で確認済み)。
     // ビルド番号は今後の再ビルドで進む可能性があるため、ビルドが失敗したら
     // https://repo.papermc.io/repository/maven-public/io/papermc/paper/paper-api/ で
     // 最新のディレクトリ名を確認し、ここを合わせ直すこと。
-    compileOnly 'io.papermc.paper:paper-api:26.3.build.278-stable'
+    compileOnly 'io.papermc.paper:paper-api:26.4.1.build.93-beta'
     implementation project(':core')
     // 地下鉄インフラ（rail_infra_spec.md）の永続化。バージョンは要確認（同じ理由でmavenCentralにも
     // 到達できていない）。java.sql.* は JDK 標準なので、このドライバが無くてもコンパイルは通る

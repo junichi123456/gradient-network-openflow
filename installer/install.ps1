@@ -9,8 +9,10 @@
 param(
     # すべてを入れるフォルダ
     [string]$Root = "E:\マルチサーバーテスト用",
-    # 遊ぶ側（MultiMC の 26.3 インスタンス）の .minecraft
-    [string]$Client = "C:\Users\junem\AppData\Roaming\.minecraft\mods\MultiMC\instances\26.3\.minecraft",
+    # MultiMC のインスタンスが並ぶフォルダ。この中から、遊ぶ版のものを探す
+    [string]$Instances = "C:\Users\junem\AppData\Roaming\.minecraft\mods\MultiMC\instances",
+    # 遊ぶ側の .minecraft。空なら上のフォルダから探す
+    [string]$Client = "",
     # これまでの検証用サーバー。あれば中身を引き継ぐか尋ねる
     [string]$Previous = "E:\raid-test",
     # 質問への答えを先に決めておく（自動で試すとき用）: ask / yes / no
@@ -22,8 +24,9 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-$PaperName = "paper-26.3-278.jar"
-$PaperHash = "4f241ca112ac83c862ef6ccb06fa9b6f89a2e65a3ca20d0d3e0ab90815683a80"
+$GameVersion = "26.4.1"
+$PaperName = "paper-26.4.1-93.jar"
+$PaperHash = "ba670a4a7c901911a4c54a5ac234c20428db3ea5c50bacb11ca2c5d614f12d5f"
 $PaperUrl = "https://fill-data.papermc.io/v1/objects/$PaperHash/$PaperName"
 $JavaMajor = 25
 $PackName = "raid-dev"
@@ -97,6 +100,44 @@ function Assert-Stopped([string]$folder) {
     }
 }
 
+# 遊ぶ版のインスタンスを探す。名前は自由に付けられるため、中の構成の記録で見分ける
+function Find-Client {
+    if (-not (Test-Path -LiteralPath $Instances)) { return $null }
+    $found = @()
+    foreach ($folder in @(Get-ChildItem -LiteralPath $Instances -Directory | Sort-Object LastWriteTime -Descending)) {
+        $record = Join-Path $folder.FullName "mmc-pack.json"
+        if (-not (Test-Path -LiteralPath $record)) { continue }
+        try {
+            $parts = @(([System.IO.File]::ReadAllText($record) | ConvertFrom-Json).components)
+        } catch {
+            continue
+        }
+        if (-not ($parts | Where-Object { $_.uid -eq "net.minecraft" -and $_.version -eq $GameVersion })) { continue }
+        foreach ($name in @(".minecraft", "minecraft")) {
+            $game = Join-Path $folder.FullName $name
+            if (Test-Path -LiteralPath $game) { $found += $game; break }
+        }
+    }
+    if ($found.Count -gt 1) { Note "$GameVersion のインスタンスが $($found.Count) 個あります。最後に使ったものへ入れます。" }
+    if ($found.Count -gt 0) { return $found[0] }
+    return $null
+}
+
+# ワールドは一度新しい版で開くと元の版へ戻せない。入れ替える前に、まるごと控えを取る
+function Backup-Server([string]$folder) {
+    $backup = Join-Path (Join-Path $Root "backup") (Get-Date -Format "yyyyMMdd-HHmmss")
+    try {
+        [void][System.IO.Directory]::CreateDirectory($backup)
+        $skip = @("logs", "cache", "versions", "libraries", "crash-reports", "paper.jar.download")
+        Get-ChildItem -LiteralPath $folder -Force | Where-Object { $skip -notcontains $_.Name } | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination $backup -Recurse -Force
+        }
+    } catch {
+        Stop-Install "ワールドの控えを取れませんでした。サーバーには手を付けていません。空き容量を確かめてください。（$($_.Exception.Message)）"
+    }
+    Done "これまでのワールドと設定の控えを取りました: $backup"
+}
+
 # 自分で作ったフォルダを、中身ごと新しいものへ置き換える
 function Update-Folder([string]$from, [string]$to) {
     if (Test-Path -LiteralPath $to) {
@@ -119,7 +160,13 @@ Write-Host "レイド検証サーバーを入れます"
 Step "1/6 置き場所と Java を確かめる"
 $parent = Split-Path -Parent $Root
 if (-not (Test-Path -LiteralPath $parent)) { Stop-Install "$parent が見つかりません。ドライブがつながっているか確かめてください。" }
-if (-not (Test-Path -LiteralPath $Client)) { Stop-Install "Minecraft 26.3 のフォルダが見つかりません: $Client" }
+if ($Client -and -not (Test-Path -LiteralPath $Client)) { Stop-Install "Minecraft のフォルダが見つかりません: $Client" }
+if (-not $Client) { $Client = Find-Client }
+if ($Client) {
+    Done "Minecraft ${GameVersion}: $Client"
+} else {
+    Note "MultiMC に Minecraft $GameVersion のインスタンスが見つかりません。サーバーだけを入れます。"
+}
 $java = Find-Java
 if (-not $java) {
     Stop-Install "Java $JavaMajor が見つかりません。PowerShell で「winget install Microsoft.OpenJDK.$JavaMajor」を実行してから、もう一度お試しください。"
@@ -152,7 +199,7 @@ if (Test-Path -LiteralPath $marker) {
         Done "引き継ぎました: $Previous"
     } else {
         # online-mode=false なので、このPCの中からだけ入れるようにする。
-        # 26.3 はホワイトリストが既定で有効なため、切らないと自分も入れない
+        # 26.3 からはホワイトリストが既定で有効なため、切らないと自分も入れない
         [System.IO.File]::WriteAllLines($marker, [string[]]@(
             "server-ip=127.0.0.1",
             "server-port=25565",
@@ -170,7 +217,7 @@ if (Test-Path -LiteralPath $marker) {
     }
 }
 
-Step "3/6 Paper 26.3 を入れる"
+Step "3/6 Paper $GameVersion を入れる"
 $paper = Join-Path $server "paper.jar"
 $current = ""
 if (Test-Path -LiteralPath $paper) { $current = (Get-FileHash -LiteralPath $paper -Algorithm SHA256).Hash }
@@ -187,6 +234,7 @@ if ($current -eq $PaperHash) {
         Remove-Item -LiteralPath $download -Force
         Stop-Install "取得した Paper が壊れています。もう一度実行してください。"
     }
+    if ($current) { Backup-Server $server }
     Move-Item -LiteralPath $download -Destination $paper -Force
     Done "入れました: $PaperName"
 }
@@ -227,39 +275,43 @@ if (-not $agreed) {
     }
 }
 
-Step "5/6 リソースパックを Minecraft 26.3 へ入れる"
+Step "5/6 リソースパックを入れる"
 $pack = Join-Path $Root "resourcepack"
 Update-Folder (Join-Path $bundle "resourcepack") $pack
-$packs = Join-Path $Client "resourcepacks"
-[void][System.IO.Directory]::CreateDirectory($packs)
-Update-Folder $pack (Join-Path $packs $PackName)
-Done "入れました: $(Join-Path $packs $PackName)"
+if (-not $Client) {
+    Note "見た目は、サーバーへ入ったときに自動で届きます。"
+} else {
+    $packs = Join-Path $Client "resourcepacks"
+    [void][System.IO.Directory]::CreateDirectory($packs)
+    Update-Folder $pack (Join-Path $packs $PackName)
+    Done "入れました: $(Join-Path $packs $PackName)"
 
-# ゲームが動いているあいだに書き換えても、終了時に元へ戻されてしまう
-$options = Join-Path $Client "options.txt"
-$entry = '"file/' + $PackName + '"'
-$enabled = $false
-if (Get-Process -Name javaw -ErrorAction SilentlyContinue) {
-    Note "Minecraft が動いているようなので、有効化は行いませんでした。"
-} elseif (Test-Path -LiteralPath $options) {
-    $lines = [System.IO.File]::ReadAllLines($options)
-    for ($i = 0; $i -lt $lines.Length; $i++) {
-        if ($lines[$i] -match '^resourcePacks:\[(.*)\]\s*$') {
-            $list = $Matches[1]
-            if (-not $list.Contains($entry)) {
-                if ($list.Trim()) { $list = "$list,$entry" } else { $list = $entry }
-                $lines[$i] = "resourcePacks:[$list]"
-                Copy-Item -LiteralPath $options -Destination "$options.raid-backup" -Force
-                [System.IO.File]::WriteAllLines($options, $lines, $Utf8)
+    # ゲームが動いているあいだに書き換えても、終了時に元へ戻されてしまう
+    $options = Join-Path $Client "options.txt"
+    $entry = '"file/' + $PackName + '"'
+    $enabled = $false
+    if (Get-Process -Name javaw -ErrorAction SilentlyContinue) {
+        Note "Minecraft が動いているようなので、有効化は行いませんでした。"
+    } elseif (Test-Path -LiteralPath $options) {
+        $lines = [System.IO.File]::ReadAllLines($options)
+        for ($i = 0; $i -lt $lines.Length; $i++) {
+            if ($lines[$i] -match '^resourcePacks:\[(.*)\]\s*$') {
+                $list = $Matches[1]
+                if (-not $list.Contains($entry)) {
+                    if ($list.Trim()) { $list = "$list,$entry" } else { $list = $entry }
+                    $lines[$i] = "resourcePacks:[$list]"
+                    Copy-Item -LiteralPath $options -Destination "$options.raid-backup" -Force
+                    [System.IO.File]::WriteAllLines($options, $lines, $Utf8)
+                }
+                $enabled = $true
             }
-            $enabled = $true
         }
     }
-}
-if ($enabled) {
-    Done "有効にしました"
-} else {
-    Note "ゲーム内の「設定 → リソースパック」で $PackName を「選択済み」へ移してください。"
+    if ($enabled) {
+        Done "有効にしました"
+    } else {
+        Note "ゲーム内の「設定 → リソースパック」で $PackName を「選択済み」へ移してください。"
+    }
 }
 
 Step "6/6 ソースと設計書を入れる"
@@ -269,7 +321,11 @@ Done "入れました: $(Join-Path $Root 'source')"
 Write-Host ""
 Write-Host "導入が終わりました。" -ForegroundColor Green
 Write-Host "  1. $server\start.bat をダブルクリックし、Done と出るまで待つ"
-Write-Host "  2. MultiMC で 26.3 を起動し、マルチプレイで localhost へ接続する"
+if ($Client) {
+    Write-Host "  2. MultiMC で $GameVersion を起動し、マルチプレイで localhost へ接続する"
+} else {
+    Write-Host "  2. MultiMC で $GameVersion のインスタンスを作って起動し、マルチプレイで localhost へ接続する" -ForegroundColor Yellow
+}
 Write-Host "  3. 初めてなら、サーバーの画面で op <自分の名前> と入力する"
 Write-Host "  4. リソースパックを使うか聞かれたら「はい」を選ぶ（個体の見た目が自動で届く）"
 Write-Host "  5. ゲーム内で /raid warp → /raid spawn pilgrim（狂王は /raid spawn king、騎士は /raid spawn、衛士は /raid spawn hollow）"
