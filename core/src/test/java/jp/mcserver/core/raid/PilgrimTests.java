@@ -1,11 +1,15 @@
 package jp.mcserver.core.raid;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 
 /** 不帰の巡礼者の体型と、立ち姿・歩みの検証（`raid_species.md` §4）。 */
 public final class PilgrimTests {
@@ -26,6 +30,7 @@ public final class PilgrimTests {
         routes(check);
         procession(check);
         species(check);
+        atlas(check);
     }
 
     /** 身振りのあいだ、右手は杖から離れず、杖は床を突き抜けない。冥響だけが、拍の頭で床を叩く。 */
@@ -374,5 +379,36 @@ public final class PilgrimTests {
         // 仮の見た目のすねは、足首の側の角が表示の原点になる
         return Skeleton.placements(rig, walk, tick).stream()
                 .filter(at -> at.part().equals("左すね")).findFirst().orElseThrow().translation();
+    }
+
+    /** 絵がクライアントで捨てられないこと。以前、巡礼者の絵だけが市松模様になった。 */
+    private static void atlas(BiConsumer<String, Boolean> check) {
+        List<AtlasCheck.Sprite> before = List.of(
+                new AtlasCheck.Sprite("props", 2048, 1984),
+                new AtlasCheck.Sprite("pilgrim", 4096, 1728),
+                new AtlasCheck.Sprite("king", 4096, 1440));
+        check.accept("絵の並び: 横に広い絵が捨てられる条件を検査で見つけられる",
+                AtlasCheck.arrange(before, 1, AtlasCheck.MAX_SIZE).lost()
+                        .equals(List.of("pilgrim")));
+        Path pack = Files.isDirectory(Path.of("../resourcepack"))
+                ? Path.of("../resourcepack") : Path.of("resourcepack");
+        try {
+            List<AtlasCheck.Sprite> sprites = AtlasCheck.sprites(pack);
+            check.accept("絵の並び: 配布する絵がすべて読める", sprites.size() >= 15);
+            check.accept("絵の並び: 配布する絵が1枚も捨てられない",
+                    AtlasCheck.problems(sprites).isEmpty());
+            check.accept("絵の並び: 横幅は2048まで",
+                    sprites.stream().allMatch(sprite -> sprite.width() <= 2048));
+            String dispatch = Files.readString(pack.resolve("assets/minecraft/items/paper.json"));
+            Rig rig = PilgrimDefinition.rig();
+            check.accept("描く部位: 関節だけの腕と脚は描かない", rig.partNames().stream()
+                    .filter(name -> !rig.part(name).drawn()).collect(Collectors.toSet())
+                    .equals(Set.of("右腕", "左腕", "右足", "左足")));
+            check.accept("描く部位: 描く部位にはすべて配布のモデルがある", rig.partNames().stream()
+                    .map(rig::part).filter(Rig.Part::drawn).allMatch(part ->
+                            dispatch.contains("\"threshold\": " + part.modelId() + ",")));
+        } catch (IOException e) {
+            check.accept("絵の並び: 配布する絵がすべて読める（" + e + "）", false);
+        }
     }
 }

@@ -429,11 +429,16 @@ final class SculptureBaker {
         return (float) (0.62 * grain + 0.38 * height);
     }
 
-    /** 絵の大きさの候補（横・縦）。小さい順に試す。 */
+    /**
+     * 絵の大きさの候補（横・縦）。小さい順に試す。
+     *
+     * <p>横は2048までにする。横に長い絵は、ほかの絵との並び方しだいでクライアントに
+     * 捨てられる（{@link AtlasCheck}）。
+     */
     private static final int[][] SHEETS = {{128, 128}, {256, 256}, {512, 512}, {1024, 1024},
-            {2048, 2048}, {4096, 2048}, {4096, 4096}};
+            {2048, 2048}, {2048, 4096}};
 
-    /** 背の高い順に棚へ並べる。入らなければ1段大きい正方形でやり直す。 */
+    /** 背の高い順に棚へ並べる。入らなければ1段大きい絵でやり直す。 */
     private static int[] pack(List<Panel> panels) {
         List<Panel> ordered = new ArrayList<>(panels);
         ordered.sort((a, b) -> b.height != a.height ? b.height - a.height : b.width - a.width);

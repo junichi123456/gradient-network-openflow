@@ -51,6 +51,11 @@ public final class Rig {
                        boolean damageable, double vulnerability, Gate gate,
                        int hitboxSegments, Appearance appearance, Appearance hitShape) {
 
+        /** 描くものがあるか。肘や股のように、つなぐためだけの部位は描かない。 */
+        public boolean drawn() {
+            return appearance != null || modelId != 0;
+        }
+
         public Part {
             if (name == null || name.isBlank()) {
                 throw new IllegalArgumentException("部位名が空である");

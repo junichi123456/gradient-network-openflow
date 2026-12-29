@@ -98,6 +98,14 @@ public final class ModelPack {
         System.out.println("振り分け合計 " + dispatch.size() + " 件（"
                 + roster.size() + " 種目 + 較正用1件）を書き出した: "
                 + items.resolve("paper.json").toAbsolutePath().normalize());
+        List<AtlasCheck.Sprite> sprites = AtlasCheck.sprites(root);
+        AtlasCheck.Result atlas = AtlasCheck.arrange(sprites, 1, AtlasCheck.MAX_SIZE);
+        System.out.println("道具の絵 " + sprites.size() + " 枚を並べた大きさ "
+                + atlas.width() + "x" + atlas.height());
+        List<String> problems = AtlasCheck.problems(sprites);
+        if (!problems.isEmpty()) {
+            throw new IllegalStateException("クライアントで消える絵がある: " + problems);
+        }
     }
 
     /** 種目1つぶんを生成する。 */

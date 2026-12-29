@@ -167,7 +167,8 @@ final class BossRig {
             Appearance look = part.appearance();
 
             List<Display> slices = new ArrayList<>();
-            int sliceCount = look == null ? 1 : look.slices();
+            // 関節だけの部位に表示を作ると、モデルを引けずバニラの紙が出てしまう
+            int sliceCount = !part.drawn() ? 0 : look == null ? 1 : look.slices();
             for (int i = 0; i < sliceCount; i++) {
                 Display display;
                 if (look != null && look.block()) {
