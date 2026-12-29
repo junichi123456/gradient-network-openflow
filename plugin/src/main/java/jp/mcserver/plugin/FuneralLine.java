@@ -97,7 +97,7 @@ final class FuneralLine {
         }
     }
 
-    /** 返しが終わるたびに、送られたぶんが少しずつ戻る。{@code most} は、もとの人数である。 */
+    /** 送られたぶんが少しずつ戻る。{@code most} は、もとの人数である。 */
     void grow(int most) {
         wanted = Math.max(wanted, Math.min(most, wanted + Procession.RETURNING));
     }
@@ -213,18 +213,6 @@ final class FuneralLine {
         return best;
     }
 
-    /** その場所から最も近い亡者の位置。列が無ければ null。 */
-    Location nearest(Location from) {
-        Location best = null;
-        for (int i = 0; i < line.size(); i++) {
-            Location at = place(i);
-            if (best == null || at.distanceSquared(from) < best.distanceSquared(from)) {
-                best = at;
-            }
-        }
-        return best;
-    }
-
     // ------------------------------------------------------------ 最後尾と、送り
 
     /** 打てるのは最後尾の1人だけである。当たり判定も1つだけ置き、いつも最後尾に付ける。 */
@@ -292,22 +280,6 @@ final class FuneralLine {
                 gone.mourner.display.remove();
                 each.remove();
             }
-        }
-    }
-
-    // ------------------------------------------------------------ 霧渡り
-
-    /** 霧に入る。表示だけを消し、並びは覚えておく。 */
-    void vanish() {
-        for (Mourner mourner : line) {
-            mourner.display.remove();
-        }
-    }
-
-    /** 敷き直した跡の上へ、同じ並びで現れる。 */
-    void appear() {
-        for (int i = 0; i < line.size(); i++) {
-            show(line.get(i), i);
         }
     }
 

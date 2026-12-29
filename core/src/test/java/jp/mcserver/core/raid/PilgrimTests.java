@@ -20,129 +20,178 @@ public final class PilgrimTests {
         steps(check);
         gestures(check);
         litany(check);
-        judgement(check);
+        bells(check);
+        wisps(check);
+        rite(check);
         routes(check);
         procession(check);
         species(check);
     }
 
-    /** 身振りのあいだ、右手は杖から離れず、杖は床へ届いて床を突き抜けない。 */
+    /** 身振りのあいだ、右手は杖から離れず、杖は床を突き抜けない。冥響だけが、拍の頭で床を叩く。 */
     private static void gestures(BiConsumer<String, Boolean> check) {
         Rig rig = PilgrimDefinition.rig();
         for (Toll toll : Toll.values()) {
-            for (Animation animation : List.of(PilgrimDefinition.answer(toll), PilgrimDefinition.call(toll))) {
+            for (PilgrimDefinition.Arm arm : PilgrimDefinition.Arm.values()) {
+                Animation animation = PilgrimDefinition.gesture(toll, arm);
                 double apart = 0;
                 double lowest = 99;
                 double atHead = 0;
                 double widest = 0;
                 for (int tick = 0; tick < animation.durationTicks(); tick++) {
-                    Map<String, Skeleton.Mat4> pose = PilgrimDefinition.gesture(toll, tick,
-                            animation.name().startsWith("呼び"));
+                    Map<String, Skeleton.Mat4> pose = PilgrimDefinition.pose(toll, arm, tick).solve();
                     Skeleton.Mat4 staff = pose.get("鈴杖");
                     Vec3 hand = PilgrimPose.point(pose.get("右前腕"), new Vec3(0, -PilgrimPose.FOREARM, 0));
                     apart = Math.max(apart, hand.minus(staff.position()).length());
                     double tip = PilgrimPose.point(staff, new Vec3(0, -PilgrimPose.SHAFT, 0)).y();
                     lowest = Math.min(lowest, tip);
-                    if (tick == Toll.BEAT_TICKS / 2) {
+                    if (tick == PilgrimDefinition.HEAD) {
                         atHead = tip;
                     }
-                    widest = Math.max(widest, moved(rig, animation, tick, tick + 1));
+                    if (arm == PilgrimDefinition.Arm.DOWN || arm == PilgrimDefinition.Arm.HELD
+                            || tick + 1 < animation.durationTicks()) {
+                        widest = Math.max(widest, moved(rig, animation, tick, tick + 1));
+                    }
                 }
                 check.accept(animation.name() + "の右手は杖から離れない（" + String.format("%.2f", apart) + "）", apart < 0.6);
                 check.accept(animation.name() + "の杖は床を突き抜けない（" + String.format("%.2f", lowest) + "）", lowest >= 0);
                 check.accept(animation.name() + "は1tickで飛ばない（" + String.format("%.2f", widest) + "ブロック）", widest < 0.8);
-                if (animation.name().startsWith("返し") && (toll == Toll.HIGH || toll == Toll.LOW)) {
-                    check.accept(animation.name() + "は拍の頭で床を突く（" + String.format("%.2f", atHead) + "）",
-                            atHead < 3.5 && atHead <= lowest + 0.01);
+                if (toll == Toll.UNDERTONE) {
+                    check.accept(animation.name() + "は拍の頭で床を叩く（" + String.format("%.2f", atHead) + "）",
+                            atHead < 3 && atHead <= lowest + 0.4);
+                } else {
+                    check.accept(animation.name() + "では床を叩かない（" + String.format("%.2f", lowest) + "）", lowest > 3);
                 }
             }
         }
     }
 
-    /** 並びの公平さと、拍の進み。 */
+    /** 鈴の並び。 */
     private static void litany(BiConsumer<String, Boolean> check) {
-        for (Litany.Movement movement : Litany.Movement.values()) {
-            for (boolean enraged : new boolean[] {false, true}) {
-                Litany litany = new Litany(new Random(movement.ordinal() * 7L + 1));
-                if (movement != Litany.Movement.DISTANT) {
-                    litany.nameThem(movement);
-                }
-                boolean run = true;
-                boolean count = true;
-                boolean kinds = true;
-                boolean same = true;
-                boolean fresh = true;
-                boolean lengths = true;
-                boolean ready = true;
-                int seen = 0;
-                List<Toll> last = List.of();
-                List<Toll> called = null;
-                Toll prepared = null;
-                Litany.Part part = litany.part();
-                int since = 0;
-                for (int tick = 0; tick < 40000; tick++) {
-                    litany.tick(enraged);
-                    since++;
-                    if (litany.part() != part) {
-                        lengths &= tick < 80 || since % Toll.BEAT_TICKS == 0;
-                        since = 0;
-                        part = litany.part();
-                        if (part != Litany.Part.REST) {
-                            ready &= prepared == litany.tollAt(0) && litany.gesture() == prepared;
-                        }
-                        if (part == Litany.Part.CALL) {
-                            called = litany.pattern();
-                            seen++;
-                            run &= Litany.fair(called);
-                            fresh &= !called.equals(last);
-                            last = called;
-                            long asked = called.stream().filter(Toll::asks).count();
-                            if (litany.naming()) {
-                                count &= called.size() == Litany.NAMING_BEATS && asked == Litany.NAMING_TOLLS
-                                        && called.containsAll(Litany.Movement.NO_RETURN.kinds());
-                            } else {
-                                count &= called.size() == Litany.BEATS
-                                        && asked == (enraged ? Litany.BEATS : movement.tolls());
-                                kinds &= called.stream().filter(Toll::asks).allMatch(movement.kinds()::contains);
-                            }
-                        } else if (part == Litany.Part.ANSWER) {
-                            same &= litany.pattern().equals(called);
-                        }
-                    }
-                    prepared = litany.gesture();
-                }
-                String name = movement + (enraged ? "（激昂）" : "");
-                check.accept(name + " 同じ鈴は3拍続かず、直前と同じ並びも来ない（" + seen + "回）", run && fresh && seen > 100);
-                check.accept(name + " 判定の数と、鈴の種類が段階のとおりである", count && kinds);
-                check.accept(name + " 返しは呼びと同じ並びである", same);
-                check.accept(name + " 区切りはすべて拍に揃い、身振りは半拍前から次に備える", lengths && ready);
+        Litany litany = new Litany(new Random(11));
+        Map<Toll, Integer> longest = new java.util.EnumMap<>(Toll.class);
+        Map<Toll, Integer> shortest = new java.util.EnumMap<>(Toll.class);
+        boolean apart = true;
+        boolean told = true;
+        boolean head = true;
+        Toll before = null;
+        Toll promised = null;
+        int run = 0;
+        int runs = 0;
+        for (int tick = 0; tick < 200000; tick++) {
+            litany.tick();
+            head &= litany.sinceBeat() == tick % Toll.BEAT_TICKS;
+            if (litany.sinceBeat() != 0) {
+                promised = litany.next();
+                continue;
             }
+            Toll toll = litany.toll();
+            told &= promised == null || promised == toll;
+            if (toll == before) {
+                run++;
+                continue;
+            }
+            if (before != null) {
+                longest.merge(before, run, Math::max);
+                shortest.merge(before, run, Math::min);
+                apart &= before == Toll.UNDERTONE || toll == Toll.UNDERTONE;
+                runs++;
+            }
+            before = toll;
+            run = 1;
         }
-        Litany litany = new Litany(new Random(3));
-        litany.tick(false);
-        litany.linger(100);
-        int rest = 1;
-        while (litany.part() == Litany.Part.REST) {
-            litany.tick(false);
-            rest++;
-        }
-        check.accept("間は、弱点の開いているあいだ延び、拍に揃ったまま終わる（" + (rest - 1) + "tick）", rest - 1 == 100);
+        check.accept("鈴は25tickごとに鳴り、次の鈴が前もって分かる", head && told && Toll.BEAT_TICKS == 25);
+        check.accept("迎鈴は最大4拍、還鳴は最大3拍続く", longest.get(Toll.WELCOME) == 4 && longest.get(Toll.RETURN) == 3);
+        check.accept("迎鈴と還鳴のあいだには、必ず冥響が2〜5拍入る（" + runs + "回）", apart && runs > 500
+                && shortest.get(Toll.UNDERTONE) == 2 && longest.get(Toll.UNDERTONE) == 5);
     }
 
-    private static void judgement(BiConsumer<String, Boolean> check) {
-        check.accept("高い鈴は跳んでいれば、低い鈴はしゃがんでいれば合う",
-                Toll.HIGH.obeyed(true, false, 1) && !Toll.HIGH.obeyed(false, true, 0)
-                        && Toll.LOW.obeyed(false, true, 1) && !Toll.LOW.obeyed(true, false, 0));
-        check.accept("止むは動いていなければ合う", Toll.STILL.obeyed(false, false, 0) && !Toll.STILL.obeyed(false, false, 0.2));
-        check.accept("判定の幅は通信の遅れで広がるが、上限がある",
-                Toll.windowAfter(0) == 3 && Toll.windowAfter(100) == 5 && Toll.windowAfter(900) == 7);
-        // 跳躍は12tickで着地する。最も遅く跳んでも、次の「止む」に間に合う
-        int landed = Toll.windowAfter(0) - 1 + 12;
-        check.accept("最も遅く跳んでも、次の拍の判定が始まるまでに着地する", landed < Toll.BEAT_TICKS - Toll.WINDOW);
-        check.accept("揃うのは2/3以上のときだけである", Litany.united(1, 1) && !Litany.united(1, 0) && !Litany.united(0, 0)
-                && Litany.united(3, 2) && !Litany.united(2, 1) && Litany.united(10, 7) && !Litany.united(10, 6));
-        check.accept("影は拍の頭でだけ送れる", Procession.onBeat(0, 0) && Procession.onBeat(4, 0) && !Procession.onBeat(5, 0)
-                && Procession.onBeat(16, 0) && !Procession.onBeat(10, 200) && Procession.onBeat(6, 100));
+    private static void bells(BiConsumer<String, Boolean> check) {
+        check.accept("迎鈴は1.5ブロック引き寄せ、還鳴は2ブロック引き離し、冥響は動かさない",
+                Toll.WELCOME.shift(10, 1.6) == -1.5 && Toll.RETURN.shift(10, 1.6) == 2 && Toll.UNDERTONE.shift(10, 1.6) == 0);
+        check.accept("迎鈴は彼の体の手前で止まる", Math.abs(Toll.WELCOME.shift(2.0, 1.6) + 0.4) < 1e-9
+                && Toll.WELCOME.shift(1, 1.6) == 0);
+    }
+
+    private static void wisps(BiConsumer<String, Boolean> check) {
+        // 正面へ放ち、真横へ歩いて逃げる人を追わせる
+        Wisp soul = new Wisp(Wisp.Kind.SOUL, new Vec3(0, 1.5, 0), new Vec3(0, 1.5, 10));
+        double x = 0;
+        double sharpest = 0;
+        boolean caught = false;
+        while (!soul.spent()) {
+            Vec3 heading = soul.heading();
+            soul.step(new Vec3(x, 1.0, 10));
+            x += 0.05;
+            sharpest = Math.max(sharpest, Math.toDegrees(Math.acos(Math.min(1, heading.dot(soul.heading())))));
+            caught |= soul.at().minus(new Vec3(x, 1.0, 10)).length() < 0.75;
+        }
+        check.accept("魂弾は追い、急には曲がらない（1tick最大 " + String.format("%.1f", sharpest) + "度）",
+                caught && sharpest <= Wisp.Kind.SOUL.turn() + 1e-6);
+        // 歩きは 0.216 ブロック/tick
+        check.accept("魂弾は、歩いて離れれば追いつかれない", Wisp.Kind.SOUL.fastest() < 0.216);
+        Wisp funeral = new Wisp(Wisp.Kind.FUNERAL, new Vec3(0, 1.5, 0), new Vec3(5, 1.0, 12));
+        Vec3 first = funeral.heading();
+        double last = 0;
+        boolean faster = true;
+        boolean straight = true;
+        int reached = 0;
+        while (!funeral.spent()) {
+            double speed = funeral.speed();
+            faster &= speed >= last;
+            last = speed;
+            funeral.step(new Vec3(-20, 1, 0));
+            straight &= funeral.heading().equals(first);
+            if (reached == 0 && funeral.at().minus(new Vec3(0, 1.5, 0)).length() >= 13) {
+                reached = 1;
+            }
+        }
+        check.accept("葬送はまっすぐ、だんだん速く飛ぶ（最後 " + String.format("%.2f", last) + "ブロック/tick）",
+                faster && straight && reached == 1 && last == Wisp.Kind.FUNERAL.fastest());
+        check.accept("弾のダメージと間隔は決めたとおりである", Wisp.Kind.SOUL.damage() == 30 && Wisp.Kind.SOUL.interval() == 10
+                && Wisp.Kind.FUNERAL.damage() == 23 && Wisp.Kind.FUNERAL.interval() == 12 && Procession.TOUCH_DAMAGE == 30);
+        check.accept("速い弾も、人をすり抜けない", Wisp.gap(new Vec3(0, 1, 0), new Vec3(1.6, 1, 0), new Vec3(0.8, 0, 0), 1.8) < 0.1
+                && Wisp.gap(new Vec3(0, 3, 0), new Vec3(1, 3, 0), new Vec3(0.5, 0, 0), 1.8) > 1.1);
+    }
+
+    /** 技の間と数。 */
+    private static void rite(BiConsumer<String, Boolean> check) {
+        for (Litany.Movement movement : Litany.Movement.values()) {
+            PilgrimRite rite = new PilgrimRite(new Random(5), movement);
+            Map<Wisp.Kind, Set<Integer>> counts = new java.util.EnumMap<>(Wisp.Kind.class);
+            int shots = 0;
+            int lastShot = 0;
+            int gap = Integer.MAX_VALUE;
+            int widest = 0;
+            boolean spaced = true;
+            Wisp.Kind running = null;
+            for (int tick = 1; tick < 60000; tick++) {
+                Wisp.Kind before = rite.casting();
+                Wisp.Kind shot = rite.tick(movement, false, true);
+                if (before == null && rite.casting() != null) {
+                    running = rite.casting();
+                    shots = 0;
+                }
+                if (shot != null) {
+                    spaced &= shot == running && (shots == 0 || tick - lastShot == shot.interval());
+                    if (shots == 0 && lastShot > 0) {
+                        gap = Math.min(gap, tick - lastShot);
+                        widest = Math.max(widest, tick - lastShot);
+                    }
+                    shots++;
+                    lastShot = tick;
+                    if (rite.casting() == null) {
+                        counts.computeIfAbsent(shot, k -> new HashSet<>()).add(shots);
+                    }
+                }
+            }
+            check.accept(movement + " 技の間は3〜6秒である（" + gap + "〜" + widest + "tick）", gap == PilgrimRite.delay(movement, false) && widest == gap && gap >= 60 && gap <= 120 && spaced);
+            check.accept(movement + " 魂弾は2〜4発、葬送は5〜8発である（" + counts + "）",
+                    counts.get(Wisp.Kind.SOUL).stream().allMatch(n -> n >= 2 && n <= 4)
+                            && counts.get(Wisp.Kind.FUNERAL).stream().allMatch(n -> n >= 5 && n <= 8));
+        }
+        check.accept("巡礼者は狂王より5%遅い（" + PilgrimDefinition.MOVE_SPEED + "）",
+                Math.abs(PilgrimDefinition.MOVE_SPEED / MadKingDefinition.MOVE_SPEED - 0.95) < 1e-9);
     }
 
     private static void routes(BiConsumer<String, Boolean> check) {
@@ -208,7 +257,7 @@ public final class PilgrimTests {
             ids.add(shade.model());
             ids.addAll(shade.fades());
         }
-        check.accept("亡者は1体1万面以下である（最大 " + most + "）", most <= 10000);
+        check.accept("亡者は1体" + PilgrimShades.LIMIT + "面以下である（最大 " + most + "）", most <= PilgrimShades.LIMIT);
         check.accept("亡者は巡礼者より低い（最大 " + String.format("%.2f", tallest) + "ブロック）", tallest < PilgrimDefinition.HEIGHT);
         check.accept("亡者のモデル番号は重ならない", ids.size() == Procession.Shade.values().length * (1 + Procession.Shade.FADES));
     }
@@ -313,7 +362,7 @@ public final class PilgrimTests {
         Animation walk = PilgrimDefinition.walk();
         double expected = PilgrimDefinition.MOVE_SPEED / 20;
         double worst = 0;
-        for (int tick = 1; tick < 9; tick++) {
+        for (int tick = 1; tick < Toll.BEAT_TICKS / 2 - 1; tick++) {
             double slid = ankle(rig, walk, tick).z() - ankle(rig, walk, tick + 1).z();
             worst = Math.max(worst, Math.abs(slid - expected));
         }

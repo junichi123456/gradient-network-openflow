@@ -205,8 +205,8 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                         active.add(boss);
                         player.sendMessage("不帰の巡礼者を召喚しました（参加人数 "
                                 + boss.participants() + " / 体力 " + boss.maxHealth() + "）");
-                        player.sendMessage("§7呼びの並びを覚え、返しの拍で動く: "
-                                + "§6▲跳ぶ §3▼しゃがむ §c■動かない §7・自由");
+                        player.sendMessage("§3▼低い鈴は引き寄せ §6▲高い鈴は引き離す。"
+                                + "§7列の最後尾の亡者を3体打って送ると、弱点（頭と笠）が開く");
                         if (!RaidArena.isArena(player.getLocation())) {
                             player.sendMessage("§7半径30の平らな場所か、会場（/raid warp）で戦ってください");
                         }

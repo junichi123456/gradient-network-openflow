@@ -43,26 +43,19 @@ public final class Procession {
     /** 列の高さ（ブロック）。跳び越えられない。 */
     public static final double TOUCH_HEIGHT = 2.0;
 
-    /** 影を送れる幅。拍の前後それぞれ何tickか。 */
-    public static final int SEND_WINDOW = 4;
     /** 1人送ってから、次の者を送れるようになるまで（tick）。列がひと息に消えないようにする。 */
-    public static final int SEND_INTERVAL = 3 * Toll.BEAT_TICKS;
-    /** 返しが1回終わるごとに、列へ戻る人数。もとの人数を超えない。 */
+    public static final int SEND_INTERVAL = 60;
+    /** 送られたぶんが戻る間隔（tick）と、1回に戻る人数。もとの人数を超えない。 */
+    public static final int RETURN_INTERVAL = 220;
     public static final int RETURNING = 2;
     /** これだけ送ると弱点が開く。 */
     public static final int SENDS_TO_EXPOSE = 3;
 
-    /** 送れる瞬間か。 */
-    public static boolean onBeat(int sinceBeat, int pingMillis) {
-        return sinceBeat <= SEND_WINDOW + Toll.windowAfter(pingMillis) - Toll.WINDOW
-                || sinceBeat >= Toll.BEAT_TICKS - SEND_WINDOW;
-    }
-
     /** 葬列の亡者。並ぶ順でもある。1体が1つのモデルで、体は動かない。 */
     public enum Shade {
-        MONK(5101, "monk"), VEILED(5102, "veiled"), WARRIOR(5103, "warrior"), UNBOUND(5104, "unbound"),
-        ELDER(5105, "elder"), CHILD(5106, "child"), MAIDEN(5107, "maiden"), NOBLE(5108, "noble"),
-        TRAVELLER(5109, "traveller"), BANDAGED(5110, "bandaged");
+        PLAIN(5101, "plain"), CRACKED(5102, "cracked"), HOODED(5103, "hooded"), JOINED(5104, "joined"),
+        MANTLED(5105, "mantled"), SMALL(5106, "small"), BEADED(5107, "beaded"), BOUND(5108, "bound"),
+        SEALED(5109, "sealed"), STOOPED(5110, "stooped");
 
         /** 消えていく絵の枚数。 */
         public static final int FADES = 2;

@@ -85,26 +85,22 @@ final class Sculpture {
         SHADED,
         /** 黒い革の長靴。 */
         LEATHER,
-        /** 亡者の肌と骨。ここから下は葬列の亡者の素材で、足元ほど霧に溶けて欠ける（{@link Mourning}）。 */
-        GHOUL,
-        /** 朽ちた黒褐色の衣。 */
-        RAG,
-        /** 色の抜けた灰色の衣。 */
-        ASH,
-        /** 死に装束の白。 */
-        PALL,
-        /** 頭から被る薄絹。向こうが透ける。 */
-        VEIL,
-        /** 暗い紫に、枯れた赤の花。 */
-        BLOOM,
-        /** 錆びた小札の鎧。 */
-        LAMELLA,
-        /** 巻いた布。 */
-        GAUZE,
-        /** 笠の藁。 */
-        STRAW,
-        /** 亡者の髪。 */
-        TRESS;
+        /** 亡者の、顔の無い面。ここから下は葬列の亡者の素材で、くすんだ色しか使わない（{@link Mourning}）。 */
+        VISAGE,
+        /** 亡者の、干からびた肌。 */
+        WITHER,
+        /** 骨のように褪せた麻。下ほど泥を吸う。 */
+        LINEN,
+        /** 読めない文字を織り込んだ帯。 */
+        SCRIPT,
+        /** 黒く朽ちた切れ端。 */
+        FRAY,
+        /** 濡れたように黒い前垂れ。 */
+        TAR,
+        /** 泥に固まった裾。 */
+        MIRE,
+        /** 縄と数珠。 */
+        CORD;
 
         boolean glows() {
             return this == EYE || this == EDGE || this == GHOST || this == GHOST_EDGE
@@ -113,13 +109,18 @@ final class Sculpture {
         }
 
         boolean translucent() {
-            return this == GHOST || this == GHOST_EDGE || this == VEIL;
+            return this == GHOST || this == GHOST_EDGE;
         }
     }
 
     /** 凸な塊。面はそれぞれ外向きの法線を持つ。 */
     record Solid(Finish finish, List<Face> faces, double[] center, double radius,
-                 List<Face> buried) {
+                 List<Face> buried, List<Face> trimmed) {
+
+        /** 見えないので描かないが、隣の塊へ続いているわけではない面か。その手前の辺は縁として光る。 */
+        boolean trimmed(Face face) {
+            return trimmed.stream().anyMatch(other -> other == face);
+        }
 
         /** 隣の塊とぴったり接していて、どこからも見えない面か。 */
         boolean buried(Face face) {
@@ -170,6 +171,42 @@ final class Sculpture {
     /** 仕上げの幅・高さ・奥行きの倍率。模様は掛ける前の位置で描く。 */
     private double[] build = {1, 1, 1};
     private double[] matrix = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+    /** 置いたあとの点を動かす変形。同じ体から、姿勢の違う個体を作る。 */
+    private java.util.function.UnaryOperator<double[]> bend = q -> q;
+    private Dye dye = new Dye(1, 1, 1, 0);
+    private boolean lean;
+
+    /** 見えない面を作らない。布の縁の厚みと管の端の蓋を省き、管も1マス1枚の曲面として描く。近くで見せる手や顔には使わない。 */
+    Sculpture lean() {
+        lean = true;
+        return this;
+    }
+
+    /** 個体ごとの色味の倍率と、染みの位置を決める番号。 */
+    record Dye(double red, double green, double blue, long seed) {
+    }
+
+    Dye dye() {
+        return dye;
+    }
+
+    Sculpture dyed(double red, double green, double blue, long seed) {
+        dye = new Dye(red, green, blue, seed);
+        return this;
+    }
+
+    /** 中で作った形の点を、最後に {@code warp} で動かす。 */
+    Sculpture bent(java.util.function.UnaryOperator<double[]> warp, Runnable body) {
+        java.util.function.UnaryOperator<double[]> saved = bend;
+        bend = warp;
+        body.run();
+        bend = saved;
+        return this;
+    }
+
+    private double[] place(double[] q) {
+        return bend.apply(apply(matrix, q));
+    }
 
     List<Solid> solids() {
         return solids;
@@ -262,7 +299,7 @@ final class Sculpture {
                      List<double[][]> joints) {
         List<double[]> placed = new ArrayList<>();
         for (double[] p : points) {
-            double[] q = apply(matrix, p);
+            double[] q = place(p);
             boolean duplicate = false;
             for (double[] other : placed) {
                 duplicate |= distance(other, q) < 1e-4;
@@ -286,7 +323,7 @@ final class Sculpture {
         for (double[][] joint : joints) {
             List<double[]> shared = new ArrayList<>();
             for (double[] p : joint) {
-                shared.add(apply(matrix, p));
+                shared.add(place(p));
             }
             for (Face face : faces) {
                 if (face.corners().stream().allMatch(corner -> shared.stream()
@@ -303,8 +340,54 @@ final class Sculpture {
             faces.replaceAll(face -> smooth(face, points, normals, turn, buried));
         }
         if (faces.size() >= 4) {
-            solids.add(new Solid(finish, faces, center, radius, buried));
+            solids.add(new Solid(finish, faces, center, radius, buried, new ArrayList<>()));
         }
+    }
+
+    /** 直前に足した布の1マスから、表（と裏）だけを残す。 */
+    private void trim(double[][] points, boolean back) {
+        Solid solid = solids.get(solids.size() - 1);
+        for (Face face : solid.faces()) {
+            boolean kept = false;
+            for (int side = 0; side < (back ? 2 : 1); side++) {
+                int at = side;
+                kept |= face.corners().stream().allMatch(corner -> {
+                    for (int i = 0; i < 4; i++) {
+                        if (distance(points[i * 2 + at], corner) < 2e-3) {
+                            return true;
+                        }
+                    }
+                    return false;
+                });
+            }
+            if (!kept && !solid.buried().contains(face)) {
+                solid.buried().add(face);
+                solid.trimmed().add(face);
+            }
+        }
+    }
+
+    /** 管を、輪切りをつないだ1枚の曲面として作る。 */
+    private boolean faceted;
+
+    private Sculpture hose(Finish finish, double[][][] rings, double[] middle, double thick, boolean closed) {
+        int sides = rings[0].length;
+        double[][][] grid = new double[closed ? rings.length + 1 : rings.length][][];
+        double[] along = subtract(rings[1][0], rings[0][0]);
+        double[] normal = cross(subtract(rings[0][1], rings[0][sides - 1]), along);
+        boolean outward = dot(normal, subtract(rings[0][0], middle)) > 0;
+        for (int i = 0; i < grid.length; i++) {
+            double[][] ring = rings[i % rings.length];
+            grid[i] = new double[sides][];
+            for (int k = 0; k < sides; k++) {
+                grid[i][k] = ring[outward ? k : (sides - k) % sides];
+            }
+        }
+        // 角の少ない管は、長手の稜が縁として光る
+        faceted = sides <= 10;
+        shell(finish, grid, thick, true, false);
+        faceted = false;
+        return this;
     }
 
     /** 直前に足した布の1マスの、表と裏の面へ、布の上の位置と裏の素材を持たせる。 */
@@ -318,7 +401,7 @@ final class Sculpture {
                 List<double[]> found = new ArrayList<>();
                 for (double[] corner : face.corners()) {
                     for (int i = 0; i < 4; i++) {
-                        if (distance(apply(matrix, points[i * 2 + side]), corner) < 2e-3) {
+                        if (distance(place(points[i * 2 + side]), corner) < 2e-3) {
                             found.add(cloth[i]);
                             break;
                         }
@@ -343,7 +426,7 @@ final class Sculpture {
         for (double[] corner : face.corners()) {
             double[] best = null;
             for (int i = 0; i < points.length && best == null; i++) {
-                if (normals[i] != null && distance(apply(matrix, points[i]), corner) < 2e-3) {
+                if (normals[i] != null && distance(place(points[i]), corner) < 2e-3) {
                     best = normalize(apply(turn, normals[i]));
                 }
             }
@@ -372,6 +455,57 @@ final class Sculpture {
     /** 布の曲面。表と裏で素材が変わり、表には型紙の模様が載る。 */
     Sculpture shell(Finish finish, double[][][] grid, Weave weave, double thick, boolean closed,
                     boolean back) {
+        // 先に置いてから作る。平らにならしたマスが、あとの変形で折れ直さないようにするため
+        double[][][] world = new double[grid.length][grid[0].length][];
+        for (int v = 0; v < grid.length; v++) {
+            for (int u = 0; u < grid[0].length; u++) {
+                world[v][u] = place(grid[v][u]);
+            }
+        }
+        double[] m = matrix;
+        double size = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8])
+                + m[2] * (m[4] * m[9] - m[5] * m[8]);
+        java.util.function.UnaryOperator<double[]> warp = bend;
+        matrix = new double[] {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+        bend = q -> q;
+        sew(finish, world, weave, thick * Math.cbrt(size), closed, back);
+        matrix = m;
+        bend = warp;
+        return this;
+    }
+
+    /** 軽い作りのとき、これより小さい歪みのマスは、三角形2枚に割らず1枚の平面で描く（単位）。 */
+    private static final double FLAT = 0.22;
+
+    /**
+     * 歪んだ四角の4点を、いちばん近い平面へ寄せる。
+     *
+     * <p>クライアントは表示体の面を1枚残らず毎フレーム積み直すため、面の数がそのまま重さになる。
+     * 陰影は曲面の法線で絵へ焼き込むので、平らにしても見た目はほとんど変わらない。
+     */
+    private static void flatten(double[][] points, int side) {
+        double[] a = points[side];
+        double[] b = points[2 + side];
+        double[] c = points[4 + side];
+        double[] d = points[6 + side];
+        double[] normal = cross(subtract(c, a), subtract(d, b));
+        double length = Math.sqrt(dot(normal, normal));
+        if (length < 1e-9) {
+            return;
+        }
+        normal = scale(normal, 1 / length);
+        double warp = (dot(a, normal) + dot(c, normal) - dot(b, normal) - dot(d, normal)) / 4;
+        double span = Math.min(distance(a, c), distance(b, d));
+        if (Math.abs(warp) > Math.min(FLAT, 0.2 * span)) {
+            return;
+        }
+        for (int i = 0; i < 4; i++) {
+            points[i * 2 + side] = subtract(points[i * 2 + side], scale(normal, i % 2 == 0 ? warp : -warp));
+        }
+    }
+
+    private Sculpture sew(Finish finish, double[][][] grid, Weave weave, double thick, boolean closed,
+                          boolean back) {
         int rows = grid.length;
         int columns = grid[0].length;
         double[][][] inner = new double[rows][columns][];
@@ -393,10 +527,16 @@ final class Sculpture {
         for (int v = 0; v + 1 < rows; v++) {
             for (int u = 0; u < cells; u++) {
                 int w = (u + 1) % columns;
-                double[][] a = {grid[v][u], inner[v][u]};
-                double[][] b = {grid[v][w], inner[v][w]};
-                double[][] c = {grid[v + 1][w], inner[v + 1][w]};
-                double[][] d = {grid[v + 1][u], inner[v + 1][u]};
+                double[][] points = {grid[v][u], inner[v][u], grid[v][w], inner[v][w],
+                        grid[v + 1][w], inner[v + 1][w], grid[v + 1][u], inner[v + 1][u]};
+                if (lean) {
+                    flatten(points, 0);
+                    flatten(points, 1);
+                }
+                double[][] a = {points[0], points[1]};
+                double[][] b = {points[2], points[3]};
+                double[][] c = {points[4], points[5]};
+                double[][] d = {points[6], points[7]};
                 List<double[][]> joints = new ArrayList<>();
                 if (v > 0) {
                     joints.add(new double[][] {a[0], a[1], b[0], b[1]});
@@ -404,16 +544,15 @@ final class Sculpture {
                 if (v + 2 < rows) {
                     joints.add(new double[][] {c[0], c[1], d[0], d[1]});
                 }
-                if (closed || u > 0) {
+                if (!faceted && (closed || u > 0)) {
                     joints.add(new double[][] {a[0], a[1], d[0], d[1]});
                 }
-                if (closed || u + 1 < cells) {
+                if (!faceted && (closed || u + 1 < cells)) {
                     joints.add(new double[][] {b[0], b[1], c[0], c[1]});
                 }
                 if (!back) {
                     joints.add(new double[][] {a[1], b[1], c[1], d[1]});
                 }
-                double[][] points = {a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]};
                 double[][] shades = {normals[v][u], null, normals[v][w], null,
                         normals[v + 1][w], null, normals[v + 1][u], null};
                 double[][] cloth = null;
@@ -427,8 +566,12 @@ final class Sculpture {
                         shades[i * 2 + 1] = shades[i * 2] == null ? null : scale(shades[i * 2], -1);
                     }
                 }
+                int before = solids.size();
                 add(finish, points, shades, joints);
-                if (weave != null) {
+                if (lean && solids.size() > before) {
+                    trim(points, back);
+                }
+                if (weave != null && solids.size() > before) {
                     dress(points, cloth, weave.lining());
                 }
             }
@@ -483,6 +626,10 @@ final class Sculpture {
 
     /** 折れ線に沿う管。半径は節ごとに決める。 */
     Sculpture tube(Finish finish, int sides, double[] radii, double[]... path) {
+        if (lean) {
+            return hose(finish, rings(sides, radii, path, false), path[0],
+                    0.3 * java.util.Arrays.stream(radii).max().orElse(1), false);
+        }
         return ribbon(finish, rings(sides, radii, path, false), path, false, false);
     }
 
@@ -490,6 +637,9 @@ final class Sculpture {
     Sculpture loop(Finish finish, int sides, double radius, double[]... path) {
         double[] radii = new double[path.length];
         java.util.Arrays.fill(radii, radius);
+        if (lean) {
+            return hose(finish, rings(sides, radii, path, true), path[0], 0.3 * radius, true);
+        }
         return ribbon(finish, rings(sides, radii, path, true), path, true, false);
     }
 

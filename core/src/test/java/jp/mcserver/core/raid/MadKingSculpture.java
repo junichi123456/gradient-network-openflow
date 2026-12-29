@@ -1,5 +1,6 @@
 package jp.mcserver.core.raid;
 
+import java.util.List;
 import static jp.mcserver.core.raid.Sculpture.p;
 import static jp.mcserver.core.raid.Sculpture.Finish.AMETHYST;
 import static jp.mcserver.core.raid.Sculpture.Finish.AURUM;
@@ -33,8 +34,12 @@ final class MadKingSculpture {
     /** 部位名から彫刻を引く。 */
     static Sculpture of(String part) {
         double[] build = build(part);
-        return KnightSculpture.sided(part, s -> s.built(build[0], build[1], build[2],
-                () -> shape(s, part)));
+        return KnightSculpture.sided(part, s -> {
+            if (!List.of("頭", "右前腕", "左前腕").contains(part)) {
+                s.lean();   // 顔と手のほかは、見えない面を作らない
+            }
+            s.built(build[0], build[1], build[2], () -> shape(s, part));
+        });
     }
 
     /**

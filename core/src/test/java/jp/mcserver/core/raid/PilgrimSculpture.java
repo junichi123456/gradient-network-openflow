@@ -39,6 +39,9 @@ final class PilgrimSculpture {
 
     static Sculpture of(String part) {
         return KnightSculpture.build(s -> {
+            if (!part.endsWith("前腕")) {
+                s.lean();
+            }
             switch (part) {
                 case "頭" -> head(s);
                 case "編笠" -> hat(s);

@@ -1,37 +1,36 @@
 package jp.mcserver.core.raid;
 
 /**
- * 不帰の巡礼者の鈴（`raid_species.md` §4「鈴の拍を読む」）。1拍に1つ鳴り、拍ごとに求める動きが変わる。
+ * 不帰の巡礼者の鈴（`raid_species.md` §4「絶え間ない鈴」）。1拍に1つ鳴り、戦いのあいだ止まない。
  */
 public enum Toll {
 
-    /** 高い鈴。拍の瞬間に地面から離れている。 */
-    HIGH("▲", "跳ぶ"),
-    /** 低い鈴。頭を垂れる。 */
-    LOW("▼", "しゃがむ"),
-    /** 止む。歩かず、殴らない。 */
-    STILL("■", "動かない"),
-    /** 空の拍。何も求めない。 */
-    EMPTY("・", "自由");
+    /** 迎鈴。低い鈴。鳴ると彼のほうへ引き寄せられる。 */
+    WELCOME("迎鈴", "▼", -1.5, 1, 4),
+    /** 還鳴。高い鈴。鳴ると彼から引き離される。 */
+    RETURN("還鳴", "▲", 2.0, 1, 3),
+    /** 冥響。杖の先で床を叩く音。何も起きない。 */
+    UNDERTONE("冥響", "・", 0, 2, 5);
 
     /** 1拍の長さ（tick）。最後まで変わらない。 */
-    public static final int BEAT_TICKS = 20;
+    public static final int BEAT_TICKS = 25;
 
-    /** 判定の幅。拍の前後それぞれ何tickか。 */
-    public static final int WINDOW = 3;
-
-    /** 通信の遅い人のために、拍のあとへ足す幅の上限（tick）。 */
-    public static final int MAX_LATENCY_TICKS = 4;
-
-    /** これより速く動いた tick は、止まっているとみなさない（ブロック/tick）。 */
-    public static final double STILL_SPEED = 0.04;
-
+    private final String title;
     private final String mark;
-    private final String action;
+    private final double push;
+    private final int least;
+    private final int most;
 
-    Toll(String mark, String action) {
+    Toll(String title, String mark, double push, int least, int most) {
+        this.title = title;
         this.mark = mark;
-        this.action = action;
+        this.push = push;
+        this.least = least;
+        this.most = most;
+    }
+
+    public String title() {
+        return title;
     }
 
     /** 画面下に出す印。形だけで見分けられる。 */
@@ -39,32 +38,31 @@ public enum Toll {
         return mark;
     }
 
-    /** 求める動き。 */
-    public String action() {
-        return action;
+    /** 1回鳴ると動かされる距離（ブロック）。正で彼から離れ、負で近づく。 */
+    public double push() {
+        return push;
     }
 
-    /** 判定のある鈴か。 */
-    public boolean asks() {
-        return this != EMPTY;
+    /** 続けて鳴る拍の数の下限と上限。 */
+    public int least() {
+        return least;
     }
 
-    /** その1tickが、正しい動きになっているか。 */
-    public boolean obeyed(boolean airborne, boolean sneaking, double moved) {
-        return switch (this) {
-            case HIGH -> airborne;
-            case LOW -> sneaking;
-            case STILL -> moved < STILL_SPEED;
-            case EMPTY -> true;
-        };
+    public int most() {
+        return most;
+    }
+
+    /** 人を動かす鈴か。 */
+    public boolean moves() {
+        return push != 0;
     }
 
     /**
-     * 拍のあと、何tickまで動きを見るか。遅れて届く入力のぶんだけ広げる。
+     * その人が動かされる距離。引き寄せるときは、彼の体の手前（{@code stop} ブロック）で止める。
      *
-     * @param pingMillis 往復の遅れ（ミリ秒）
+     * @param far 彼と人との水平の距離（ブロック）
      */
-    public static int windowAfter(int pingMillis) {
-        return WINDOW + Math.min(MAX_LATENCY_TICKS, Math.max(0, (pingMillis + 25) / 50));
+    public double shift(double far, double stop) {
+        return push >= 0 ? push : -Math.min(-push, Math.max(0, far - stop));
     }
 }

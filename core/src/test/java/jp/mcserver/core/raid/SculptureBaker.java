@@ -170,7 +170,7 @@ final class SculptureBaker {
                                    double[] a, double[] b) {
             for (Sculpture.Face other : solid.faces()) {
                 if (other != face && touches(other, a) && touches(other, b)) {
-                    if (solid.buried(other)) {
+                    if (solid.buried(other) && !solid.trimmed(other)) {
                         return 0;   // 隣のマスへ続く。縁ではない
                     }
                     double angle = Math.toDegrees(Math.acos(Math.max(-1,
@@ -378,7 +378,7 @@ final class SculptureBaker {
         Files.createDirectories(file.getParent());
         ImageIO.write(image, "png", file.toFile());
         for (int stage = 1; stage <= fades; stage++) {
-            ImageIO.write(faded(image, (stage - 0.35) / fades * 0.94), "png",
+            ImageIO.write(half(faded(image, (stage - 0.35) / fades * 0.94)), "png",
                     textures.resolve(texture + "_fade" + stage + ".png").toFile());
         }
         int used = 0;
@@ -396,6 +396,17 @@ final class SculptureBaker {
     }
 
     /** {@code gone} まで欠けた絵。欠ける直前のところは光らせる。 */
+    private BufferedImage half(BufferedImage image) {
+        BufferedImage small = new BufferedImage(image.getWidth() / 2, image.getHeight() / 2,
+                BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < small.getHeight(); y++) {
+            for (int x = 0; x < small.getWidth(); x++) {
+                small.setRGB(x, y, image.getRGB(x * 2, y * 2));
+            }
+        }
+        return small;
+    }
+
     private BufferedImage faded(BufferedImage image, double gone) {
         BufferedImage out = new BufferedImage(image.getWidth(), image.getHeight(),
                 BufferedImage.TYPE_INT_ARGB);
@@ -448,7 +459,8 @@ final class SculptureBaker {
                 shelf = Math.max(shelf, panel.height);
             }
             if (fits) {
-                return sheet;
+                // 余白は描画側の記憶を食うだけなので、使った高さで切る（半分の絵も縮小版を作れるよう32の倍数）
+                return new int[] {sheet[0], Math.min(sheet[1], (y + shelf + PADDING + 31) / 32 * 32)};
             }
         }
         throw new IllegalStateException("絵が大きくなりすぎる");
@@ -709,7 +721,10 @@ final class SculptureBaker {
                 boolean vested = finish.ordinal() >= Sculpture.Finish.ROBE.ordinal();
                 double[] bent = Sculpture.apply(panel.world,
                         vested ? panel.evenNormalAt(q) : panel.normalAt(q));
-                double[] color = vested ? Vestment.color(finish, part.shape().drawnAt(panel.space(q)),
+                boolean dead = finish.ordinal() >= Sculpture.Finish.VISAGE.ordinal();
+                double[] color = dead ? Mourning.color(finish, part.shape().drawnAt(panel.space(q)), bent,
+                        panel.edge(q, 0.13), panel.clothAt(q), part.shape().dye())
+                        : vested ? Vestment.color(finish, part.shape().drawnAt(panel.space(q)),
                         bent, panel.edge(q, 0.13), panel.clothAt(q))
                         : royal ? Regalia.color(finish, part.shape().drawnAt(panel.space(q)),
                         bent, panel.edge(q, 0.13), inset)
@@ -725,7 +740,7 @@ final class SculptureBaker {
                     double dark = Math.pow(1 - open, 1.15);
                     color[0] *= (1 - 0.86 * dark) * tone;
                     color[1] *= (1 - 0.88 * dark) * tone;
-                    color[2] *= (1 - 0.78 * dark) * tone;
+                    color[2] *= (1 - (dead ? 0.87 : 0.78) * dark) * tone;   // 亡者の影には色を差さない
                 }
                 // 明るすぎる色は、色味を保ったまま上限へ収める
                 double peak = Math.max(color[0], Math.max(color[1], color[2]));

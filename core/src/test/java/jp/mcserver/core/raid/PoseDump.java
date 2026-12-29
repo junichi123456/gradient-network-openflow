@@ -55,14 +55,13 @@ public final class PoseDump {
                 StandardCharsets.UTF_8);
     }
 
-    /** 巡礼者の動き。{@code answer:HIGH} や {@code call:LOW} の形で、鈴の身振りも選べる。 */
+    /** 巡礼者の動き。{@code toll:WELCOME:HELD} の形で、鈴の身振りも選べる。 */
     private static Animation pilgrim(String name) {
         String[] words = name.split(":");
         return switch (words[0]) {
             case "walk" -> PilgrimDefinition.walk();
             case "bared" -> PilgrimDefinition.bared();
-            case "answer" -> PilgrimDefinition.answer(Toll.valueOf(words[1]));
-            case "call" -> PilgrimDefinition.call(Toll.valueOf(words[1]));
+            case "toll" -> PilgrimDefinition.gesture(Toll.valueOf(words[1]), PilgrimDefinition.Arm.valueOf(words[2]));
             default -> PilgrimDefinition.idle();
         };
     }

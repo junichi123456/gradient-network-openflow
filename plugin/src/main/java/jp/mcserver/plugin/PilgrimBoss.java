@@ -1,7 +1,9 @@
 package jp.mcserver.plugin;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -10,14 +12,15 @@ import jp.mcserver.core.raid.Animation;
 import jp.mcserver.core.raid.Facing;
 import jp.mcserver.core.raid.Litany;
 import jp.mcserver.core.raid.PilgrimDefinition;
+import jp.mcserver.core.raid.PilgrimRite;
 import jp.mcserver.core.raid.PilgrimRoute;
 import jp.mcserver.core.raid.Procession;
 import jp.mcserver.core.raid.RaidSpecies;
 import jp.mcserver.core.raid.Toll;
+import jp.mcserver.core.raid.Vec3;
+import jp.mcserver.core.raid.Wisp;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -30,11 +33,9 @@ import org.bukkit.util.Vector;
 /**
  * 不帰の巡礼者（`raid_species.md` §4）。
  *
- * <p>自ら襲わず、人を追わない。進み方は {@link Litany}（呼び → 返し → 間）がすべて決め、
- * このクラスは<b>歩く・鳴らす・判定する</b>の3つを、その拍に合わせて行う。
- * 後ろに続く葬列は {@link FuneralLine} が受け持つ。
- *
- * <p><b>返しのあいだは、彼も葬列も止まる。</b>「動かない」を求められた人を列が轢かないためである。
+ * <p>杖で殴らず、人を追わず、決まった道を歩き続ける。進み方は3つの時計が決める。
+ * 絶え間ない鈴（{@link Litany}）、技の順番（{@link PilgrimRite}）、後ろに続く葬列（{@link FuneralLine}）である。
+ * 足を止めるのは、弱点が開いているあいだだけである。
  */
 final class PilgrimBoss extends RaidBossBase {
 
@@ -46,25 +47,18 @@ final class PilgrimBoss extends RaidBossBase {
     /** 鈴ごとの色。色だけに頼らないよう、必ず輪の動きと印を添える。 */
     private static final Color GOLD = Color.fromRGB(0xFF, 0xC8, 0x3C);
     private static final Color JADE = Color.fromRGB(0x2F, 0xD8, 0xA8);
-    private static final Color CRACK = Color.fromRGB(0xF0, 0x58, 0x4C);
     private static final Color MIST = Color.fromRGB(0x7E, 0xA8, 0xA0);
 
-    /** 返しの輪が、拍の何tick前から動き始めるか。 */
-    private static final int RING_LEAD = 14;
-
-    /** 名呼びで流れる、戦没者の名。敵味方を問わない。 */
-    private static final List<String> NAMES = List.of("門番 オルド", "槍持ち レム", "旗手 ハーゲン",
-            "弓兵 シーラ", "名も無き伝令", "鍛冶屋の三男 ロイ", "敵兵 カザン", "敵兵 ユルゲン", "看護人 メリル",
-            "渡し守 トト", "炊事番 ギル", "見習い サナ", "敵将 ヴァルド", "羊飼い ノーマ", "双子の兄 エド",
-            "双子の弟 テオ", "葬司 ベルナ", "葬司 イサク", "石工 ドナ", "名の読めない鈴");
+    /** 魂弾と葬送のもや。濃い芯と、薄く広い裾。 */
+    private static final Color SOUL_CORE = Color.fromRGB(0xB0, 0x78, 0xF0);
+    private static final Color SOUL_HAZE = Color.fromRGB(0x5E, 0x2E, 0x96);
+    private static final Color FUNERAL_CORE = Color.fromRGB(0x8C, 0xC8, 0xFF);
+    private static final Color FUNERAL_HAZE = Color.fromRGB(0x28, 0x5C, 0xC8);
 
     private final Random random = new Random();
     private final Litany litany = new Litany(random);
     private final FuneralLine line = new FuneralLine(this);
-    private final Map<Toll, Animation> answers = new HashMap<>();
-    private final Map<Toll, Animation> calls = new HashMap<>();
-    private final Animation walk;
-    private final Animation idle;
+    private final Map<PilgrimDefinition.Arm, Map<Toll, Animation>> gestures = new EnumMap<>(PilgrimDefinition.Arm.class);
     private final Animation bared = PilgrimDefinition.bared();
 
     private PilgrimRoute route = PilgrimRoute.CIRCLE;
@@ -72,48 +66,21 @@ final class PilgrimBoss extends RaidBossBase {
     private Double along;
     private double heading;
     private boolean started;
-    private Litany.Part before = Litany.Part.REST;
-
-    /** 返しの出来。返しの直前に戦場にいた人の分だけ作る。 */
-    private final Map<UUID, Score> scores = new HashMap<>();
-    /** 影を3つ送ったあと、次の間で開く弱点。 */
-    private boolean owedExposure;
+    private Litany.Movement movement = Litany.Movement.DISTANT;
+    private PilgrimRite rite = new PilgrimRite(random, movement);
+    private PilgrimDefinition.Arm arm = PilgrimDefinition.Arm.DOWN;
+    /** いまの技で、次に狙う相手。人が複数いれば順に分ける。 */
+    private int aim;
+    private final List<Flying> flying = new ArrayList<>();
+    /** 人の高さと、直前の1tickで上下した量。跳んでいる人を横へ動かすとき、跳躍を打ち消さないために使う。 */
+    private Map<UUID, double[]> heights = new HashMap<>();
     private int clock;
-
-    /** 霧渡りの行き先（道の上の長さ）と、現れるまでの残り。 */
-    private Double crossing;
-    private int crossingIn;
 
     /** 杖の跡。 */
     private final List<Location> prints = new ArrayList<>();
 
-    /** 1人ぶんの返しの出来。 */
-    private static final class Score {
-        private final boolean[] met;
-        private final boolean[] broken;
-        private final boolean[] settled;
-        private int wounds;
-        private Location last;
-
-        private Score(int beats, Location at) {
-            met = new boolean[beats];
-            broken = new boolean[beats];
-            settled = new boolean[beats];
-            last = at;
-        }
-
-        private boolean ok(int beat) {
-            return met[beat] && !broken[beat];
-        }
-
-        private boolean perfect() {
-            for (int i = 0; i < met.length; i++) {
-                if (!ok(i)) {
-                    return false;
-                }
-            }
-            return true;
-        }
+    /** 飛んでいる弾と、追う相手。 */
+    private record Flying(Wisp wisp, UUID target) {
     }
 
     PilgrimBoss(RaidPlugin plugin, Location origin) {
@@ -129,13 +96,13 @@ final class PilgrimBoss extends RaidBossBase {
     PilgrimBoss(RaidPlugin plugin, Location origin, double facingYaw, boolean dropIn) {
         super(plugin, PilgrimDefinition.boss(), TUNING, origin, facingYaw, dropIn);
         heading = facingYaw;
-        for (Toll toll : Toll.values()) {
-            answers.put(toll, PilgrimDefinition.answer(toll));
-            calls.put(toll, PilgrimDefinition.call(toll));
+        for (PilgrimDefinition.Arm each : PilgrimDefinition.Arm.values()) {
+            Map<Toll, Animation> tolls = new EnumMap<>(Toll.class);
+            for (Toll toll : Toll.values()) {
+                tolls.put(toll, PilgrimDefinition.gesture(toll, each));
+            }
+            gestures.put(each, tolls);
         }
-        RaidSpecies.Behavior behavior = PilgrimDefinition.boss().phaseAt(100).behavior();
-        walk = behavior.walkAnimation().orElseThrow();
-        idle = behavior.idleAnimation().orElseThrow();
     }
 
     // ------------------------------------------------------------ 進み
@@ -151,26 +118,20 @@ final class PilgrimBoss extends RaidBossBase {
             begin();
         }
         clock++;
-        litany.tick(enraged());
-        if (litany.part() != before) {
-            before = litany.part();
-            if (before == Litany.Part.REST) {
-                conclude();
-            }
-        }
-        boolean walking = walking();
+        litany.tick();
+        boolean walking = !exposed();
         if (walking) {
             advance();
         }
-        gesture(walking);
+        cast();
+        gesture();
         line.tick(clock, walking);
-        ringBells(walking);
-        judge();
-        cross();
-        leaveMarks(walking);
-        if (clock % 4 == 0 || litany.sinceBeat() == 0) {
-            showMarks();
+        if (clock % Procession.RETURN_INTERVAL == 0) {
+            line.grow(Procession.size(movement));
         }
+        ringBells();
+        fly();
+        leaveMarks(walking);
     }
 
     private void begin() {
@@ -182,7 +143,7 @@ final class PilgrimBoss extends RaidBossBase {
         double far = Math.max(1e-3, Math.hypot(dx, dz));
         heading = Facing.of(dx, dz);
         line.lay(back -> new double[] {here.getX() - dx / far * back, here.getZ() - dz / far * back});
-        line.muster(Procession.size(litany.movement()), true);
+        line.muster(Procession.size(movement), true);
         announce("§3鈴の音が聞こえる。§7決して走らず、振り返らず、彼は葬列を連れて歩いている");
     }
 
@@ -192,12 +153,6 @@ final class PilgrimBoss extends RaidBossBase {
 
     double centerZ() {
         return stageCenter().getZ();
-    }
-
-    /** 歩いてよいときか。返し・名呼び・弱点の露わなあいだは立ち止まる。 */
-    private boolean walking() {
-        return !exposed() && !litany.namingNext() && !litany.naming()
-                && litany.part() != Litany.Part.ANSWER;
     }
 
     /** 道に沿って1tickぶん進む。道の外にいれば、まず道へまっすぐ向かう。 */
@@ -236,233 +191,233 @@ final class PilgrimBoss extends RaidBossBase {
         return started ? heading : null;
     }
 
-    private void gesture(boolean walking) {
-        int beatTick = litany.sinceBeat();
-        int middle = (beatTick + Toll.BEAT_TICKS / 2) % Toll.BEAT_TICKS;
-        Toll toll = litany.gesture();
+    /** 身振りの、いまの拍の中での位置。拍の頭が真ん中に来る。 */
+    private int gestureTick() {
+        return (litany.sinceBeat() + PilgrimDefinition.HEAD) % Toll.BEAT_TICKS;
+    }
+
+    private void gesture() {
+        int tick = gestureTick();
+        if (tick == 0) {
+            boolean casting = rite.casting() != null;
+            boolean raised = arm == PilgrimDefinition.Arm.RISING || arm == PilgrimDefinition.Arm.HELD;
+            arm = casting ? raised ? PilgrimDefinition.Arm.HELD : PilgrimDefinition.Arm.RISING
+                    : raised ? PilgrimDefinition.Arm.FALLING : PilgrimDefinition.Arm.DOWN;
+        }
         if (exposed()) {
             play(bared, clock);
-        } else if (litany.part() == Litany.Part.REST && toll == Toll.EMPTY) {
-            play(walking ? walk : idle, walking ? beatTick : clock);
-        } else if (walking) {
-            play(calls.get(toll), middle);
-        } else {
-            play(answers.get(toll), middle);
+            return;
         }
+        // 拍の半ばから、次の鈴の備えに入る
+        Toll toll = litany.sinceBeat() < Toll.BEAT_TICKS - PilgrimDefinition.HEAD ? litany.toll() : litany.next();
+        play(gestures.get(arm).get(toll), tick);
     }
 
     // ------------------------------------------------------------ 鈴
 
-    /** 呼びの音と輪、返しの音と足元の輪。 */
-    private void ringBells(boolean walking) {
-        Litany.Part part = litany.part();
+    /** 戦いのあいだ止まない鈴。拍の頭に鳴り、迎鈴は引き寄せ、還鳴は引き離す。 */
+    private void ringBells() {
+        Toll toll = litany.toll();
         int since = litany.sinceBeat();
-        if (part == Litany.Part.REST) {
-            if (since == 0 && walking && litany.movement().audible()) {
-                // 歩みに合わせて、小さく鳴り続ける
-                bell("block.bell.use", 0.25f, 1.7f);
-            }
-            return;
+        Map<UUID, double[]> now = new HashMap<>();
+        for (Player player : playersInStage()) {
+            double y = player.getLocation().getY();
+            double[] last = heights.get(player.getUniqueId());
+            now.put(player.getUniqueId(), new double[] {y, last == null ? 0 : y - last[0]});
         }
-        Toll toll = litany.tollAt(litany.beat());
+        heights = now;
         if (since == 0) {
             sing(toll);
-            if (part == Litany.Part.CALL && litany.naming()) {
-                String name = NAMES.get(random.nextInt(NAMES.size()));
-                for (Player player : playersInStage()) {
-                    player.sendTitle("", "§3" + name, 2, 14, 4);
-                }
-            }
-        }
-        if (part == Litany.Part.CALL && toll.asks() && since <= 10 && since % 2 == 0) {
-            Location at = origin().add(0, 0.15, 0);
-            double t = since / 10.0;
             for (Player player : playersInStage()) {
-                ring(player, at, toll, t, 1.0, 5.0, 40, 1.4f);
+                shift(player, toll);
+                player.sendActionBar(Component.text(toll.mark() + " " + toll.title(), tint(toll))
+                        .append(Component.text(switch (toll) {
+                            case WELCOME -> "  引き寄せられる";
+                            case RETURN -> "  引き離される";
+                            case UNDERTONE -> "";
+                        }, NamedTextColor.GRAY)));
             }
         }
+        if (toll.moves() && since <= 9 && since % 3 == 0) {
+            ring(origin().add(0, 0.15, 0), toll, since / 9.0);
+        }
+    }
+
+    /** 床の摩擦（0.546）で止まるまでに、およそ2.2倍の距離を滑る。宙にいるあいだは摩擦が無い。 */
+    private static final double SLIDE_GROUND = 2.2;
+    private static final double SLIDE_AIR = 4.5;
+
+    private void shift(Player player, Toll toll) {
+        if (!toll.moves()) {
+            return;
+        }
+        Vector away = player.getLocation().toVector().subtract(origin().toVector()).setY(0);
+        double far = away.length();
+        double shift = toll.shift(far, PilgrimDefinition.PULL_STOP);
+        if (far < 1e-3 || Math.abs(shift) < 0.05) {
+            return;
+        }
+        boolean ground = ((org.bukkit.entity.Entity) player).isOnGround();
+        double speed = shift / (ground ? SLIDE_GROUND : SLIDE_AIR);
+        player.setVelocity(away.multiply(speed / far).setY(ground ? 0 : heights.get(player.getUniqueId())[1]));
     }
 
     private void sing(Toll toll) {
-        if (!litany.movement().audible() && !litany.naming()) {
-            return;
-        }
-        float volume = litany.part() == Litany.Part.CALL ? 0.8f : 1.2f;
         switch (toll) {
-            case HIGH -> {
-                bell("block.note_block.bell", volume, 1.8f);
-                bell("block.bell.use", volume * 0.6f, 1.9f);
+            case RETURN -> {
+                bell("block.note_block.bell", 1.0f, 1.8f);
+                bell("block.bell.use", 0.7f, 1.9f);
             }
-            case LOW -> {
-                bell("block.bell.use", volume, 0.5f);
-                bell("block.bell.resonate", volume * 0.5f, 0.6f);
+            case WELCOME -> {
+                bell("block.bell.use", 1.1f, 0.5f);
+                bell("block.bell.resonate", 0.5f, 0.6f);
             }
-            case STILL -> bell("block.amethyst_cluster.break", volume, 0.6f);
-            case EMPTY -> bell("block.note_block.bell", volume * 0.25f, 1.0f);
+            case UNDERTONE -> {
+                bell("block.stone.place", 0.9f, 0.5f);
+                bell("block.wood.hit", 0.8f, 0.6f);
+            }
         }
     }
 
-    /** 名を呼ぶ声は、距離に関係なく本人に届く。どこにいても同じ大きさで、同時に鳴らす。 */
+    /** 鈴の音は、距離に関係なく届く。どこにいても同じ大きさで、同時に鳴らす。 */
     private void bell(String key, float volume, float pitch) {
         for (Player player : playersInStage()) {
             player.playSound(player.getLocation(), "minecraft:" + key, volume, pitch);
         }
     }
 
-    /**
-     * 輪を描く。高い鈴は外へ広がり、低い鈴は内へ縮み、止むは割れたまま動かない。
-     *
-     * @param t 0 から 1。輪の動きの進み
-     */
-    private void ring(Player viewer, Location center, Toll toll, double t, double small, double large,
-                      int points, float size) {
-        double radius = switch (toll) {
-            case HIGH -> small + (large - small) * t;
-            case LOW -> large - (large - small) * t;
-            default -> (small + large) / 2;
-        };
-        Color color = toll == Toll.HIGH ? GOLD : toll == Toll.LOW ? JADE : CRACK;
-        Particle.DustOptions dust = new Particle.DustOptions(color, size);
-        for (int i = 0; i < points; i++) {
-            // 止むの輪は4つに割れている
-            if (toll == Toll.STILL && i * 8 / points % 2 == 1) {
-                continue;
-            }
-            double angle = 2 * Math.PI * i / points;
-            viewer.spawnParticle(Particle.DUST, center.clone().add(Math.cos(angle) * radius, 0,
+    /** 足元の輪。還鳴は外へ広がり、迎鈴は内へ縮む。 */
+    private void ring(Location center, Toll toll, double t) {
+        double radius = toll == Toll.RETURN ? 1 + 4 * t : 5 - 4 * t;
+        Particle.DustOptions dust = new Particle.DustOptions(toll == Toll.RETURN ? GOLD : JADE, 1.4f);
+        for (int i = 0; i < 24; i++) {
+            double angle = 2 * Math.PI * i / 24;
+            center.getWorld().spawnParticle(Particle.DUST, center.clone().add(Math.cos(angle) * radius, 0,
                     Math.sin(angle) * radius), 1, 0, 0, 0, 0, dust);
         }
     }
 
-    // ------------------------------------------------------------ 返しの判定
-
-    /** 返しの最初の拍を 0 とした時刻。返しの外では {@link Integer#MIN_VALUE}。 */
-    private int answerTick() {
-        return switch (litany.part()) {
-            case ANSWER -> litany.elapsed();
-            case CALL -> litany.remaining() <= RING_LEAD ? -litany.remaining() : Integer.MIN_VALUE;
-            case REST -> Integer.MIN_VALUE;
+    private static NamedTextColor tint(Toll toll) {
+        return switch (toll) {
+            case RETURN -> NamedTextColor.GOLD;
+            case WELCOME -> NamedTextColor.AQUA;
+            case UNDERTONE -> NamedTextColor.DARK_GRAY;
         };
     }
 
-    private void judge() {
-        int now = answerTick();
-        if (now == Integer.MIN_VALUE) {
+    // ------------------------------------------------------------ 魂弾と葬送
+
+    /** 技を進め、放つ番が来たら左手から1発放つ。 */
+    private void cast() {
+        if (exposed()) {
             return;
         }
-        List<Toll> pattern = litany.pattern();
-        if (now == -RING_LEAD) {
-            scores.clear();
-            for (Player player : playersInStage()) {
-                scores.put(player.getUniqueId(), new Score(pattern.size(), player.getLocation()));
-            }
+        List<Player> players = playersInStage();
+        Wisp.Kind before = rite.casting();
+        Wisp.Kind shot = rite.tick(movement, enraged(), !players.isEmpty());
+        if (before == null && rite.casting() != null) {
+            announceMotion(rite.casting().title());
+            bell(rite.casting() == Wisp.Kind.SOUL ? "entity.allay.ambient_without_item"
+                    : "block.respawn_anchor.charge", 0.9f, 0.6f);
+            aim = random.nextInt(players.size());
         }
-        for (Player player : playersInStage()) {
-            Score score = scores.get(player.getUniqueId());
-            if (score == null) {
+        if (rite.casting() != null && clock % 2 == 0) {
+            haze(palm(), rite.casting(), 0.6);
+        }
+        if (shot == null || players.isEmpty()) {
+            return;
+        }
+        Player target = players.get(Math.floorMod(aim++, players.size()));
+        Location from = palm();
+        Location chest = chest(target);
+        // 魂弾は広がって放たれ、そのあと追い始める
+        double spread = shot == Wisp.Kind.SOUL ? 3.0 : 0;
+        Vec3 toward = new Vec3(chest.getX() + (random.nextDouble() - 0.5) * spread, chest.getY() + spread * 0.3,
+                chest.getZ() + (random.nextDouble() - 0.5) * spread);
+        flying.add(new Flying(new Wisp(shot, new Vec3(from.getX(), from.getY(), from.getZ()), toward),
+                target.getUniqueId()));
+        from.getWorld().playSound(from, shot == Wisp.Kind.SOUL ? "minecraft:entity.vex.charge"
+                : "minecraft:entity.breeze.shoot", 1.4f, shot == Wisp.Kind.SOUL ? 0.6f : 0.8f);
+    }
+
+    /** 掲げた左の手のひら。 */
+    private Location palm() {
+        double yaw = Math.toRadians(bodyYaw());
+        double side = 0.52;
+        double ahead = 0.95;
+        return origin().add(side * Math.cos(yaw) - ahead * Math.sin(yaw), 1.95,
+                side * Math.sin(yaw) + ahead * Math.cos(yaw));
+    }
+
+    private static Location chest(Player player) {
+        return player.getLocation().add(0, player.getHeight() * 0.6, 0);
+    }
+
+    /** 弾を1tick進める。当たるか、壁に触れるか、時間が来ると消える。 */
+    private void fly() {
+        List<Player> players = playersInStage();
+        for (Iterator<Flying> each = flying.iterator(); each.hasNext();) {
+            Flying one = each.next();
+            Wisp wisp = one.wisp();
+            Vec3 aimed = null;
+            for (Player player : players) {
+                if (player.getUniqueId().equals(one.target())) {
+                    Location chest = chest(player);
+                    aimed = new Vec3(chest.getX(), chest.getY(), chest.getZ());
+                }
+            }
+            Vec3 from = wisp.at();
+            Vec3 to = wisp.step(aimed);
+            Location at = origin();
+            at.set(to.x(), to.y(), to.z());
+            Player struck = null;
+            for (Player player : players) {
+                Location feet = player.getLocation();
+                if (Wisp.gap(from, to, new Vec3(feet.getX(), feet.getY(), feet.getZ()), player.getHeight())
+                        <= wisp.kind().radius()) {
+                    struck = player;
+                    break;
+                }
+            }
+            if (struck != null) {
+                wound(struck, wisp.kind().damage() * damageMultiplier());
+                playHitEffect(struck.getLocation());
+            }
+            if (struck != null || wisp.spent() || solidAt(at)) {
+                burst(at, wisp.kind());
+                each.remove();
                 continue;
             }
-            Location at = player.getLocation();
-            double moved = at.getWorld() == score.last.getWorld() ? at.distance(score.last) : 1;
-            score.last = at;
-            boolean airborne = !((org.bukkit.entity.Entity) player).isOnGround() && !player.isInWater();
-            int after = Toll.windowAfter(player.getPing());
-            for (int beat = 0; beat < pattern.size(); beat++) {
-                Toll toll = pattern.get(beat);
-                int off = now - beat * Toll.BEAT_TICKS;
-                if (toll.asks() && off >= -RING_LEAD && off <= 0 && off % 2 == 0) {
-                    ring(player, at.clone().add(0, 0.12, 0), toll, 1 + (double) off / RING_LEAD, 0.5, 2.3,
-                            18, 1.0f);
-                }
-                if (off >= -Toll.WINDOW && off <= after && toll.obeyed(airborne, player.isSneaking(), moved)) {
-                    score.met[beat] = true;
-                }
-                if (off == after && !score.settled[beat]) {
-                    settle(player, score, beat, toll);
-                }
-            }
+            trail(from, to, wisp.kind());
         }
     }
 
-    /** 1拍の判定を確かめる。しくじると、突き飛ばされずに葬列のほうへ引き寄せられる。 */
-    private void settle(Player player, Score score, int beat, Toll toll) {
-        score.settled[beat] = true;
-        if (!toll.asks()) {
-            score.met[beat] = true;
-            score.broken[beat] = false;
-            return;
-        }
-        if (score.ok(beat)) {
-            player.playSound(player.getLocation(), "minecraft:block.amethyst_block.chime", 0.8f, 1.4f);
-            return;
-        }
-        int limit = litany.naming() ? PilgrimDefinition.NAMING_LIMIT : PilgrimDefinition.ANSWER_LIMIT;
-        player.playSound(player.getLocation(), "minecraft:block.bell.use", 1.0f, 0.5f);
-        if (score.wounds >= limit) {
-            return;
-        }
-        score.wounds++;
-        double damage = litany.naming() ? PilgrimDefinition.NAMING_DAMAGE
-                : PilgrimDefinition.answerDamage(litany.movement());
-        wound(player, damage * damageMultiplier());
-        particles(Particle.SOUL, player.getLocation().add(0, 1, 0), 10, 0.4);
-        playHitEffect(player.getLocation());
-        Location nearest = line.nearest(player.getLocation());
-        if (nearest == null) {
-            return;
-        }
-        Vector toward = nearest.toVector().subtract(player.getLocation().toVector()).setY(0);
-        double far = toward.length();
-        if (far > 0.3) {
-            // 床の摩擦（0.546）で止まるまでに、およそ2.2倍の距離を滑る
-            player.setVelocity(toward.multiply(Math.min(far, PilgrimDefinition.PULL_BLOCKS) / far / 2.2)
-                    .setY(0.08));
+    /** 通った道のりを、もやで埋める。速い弾ほど点の数が要るが、上限を置く。 */
+    private void trail(Vec3 from, Vec3 to, Wisp.Kind kind) {
+        int points = Math.min(2, Math.max(1, (int) Math.ceil(to.minus(from).length() / 0.6)));
+        for (int i = 1; i <= points; i++) {
+            Vec3 q = from.lerp(to, (double) i / points);
+            Location at = origin();
+            at.set(q.x(), q.y(), q.z());
+            haze(at, kind, 1);
         }
     }
 
-    /** 止むの拍で殴ったことを覚える。 */
-    private void struckDuringSilence(Player player) {
-        Score score = scores.get(player.getUniqueId());
-        int now = answerTick();
-        if (score == null || now == Integer.MIN_VALUE) {
-            return;
+    private void haze(Location at, Wisp.Kind kind, double size) {
+        boolean soul = kind == Wisp.Kind.SOUL;
+        at.getWorld().spawnParticle(Particle.DUST, at, 1, 0.05, 0.05, 0.05, 0,
+                new Particle.DustOptions(soul ? SOUL_CORE : FUNERAL_CORE, (float) (1.6 * size)));
+        if (soul && clock % 2 != 0) {
+            return;   // 遅い弾は粒が重なるので、裾は1tickおきでよい
         }
-        for (int beat = 0; beat < litany.pattern().size(); beat++) {
-            int off = now - beat * Toll.BEAT_TICKS;
-            if (litany.pattern().get(beat) == Toll.STILL && off >= -Toll.WINDOW
-                    && off <= Toll.windowAfter(player.getPing())) {
-                score.broken[beat] = true;
-            }
-        }
+        at.getWorld().spawnParticle(Particle.DUST, at, 1, 0.20 * size, 0.20 * size, 0.20 * size, 0,
+                new Particle.DustOptions(soul ? SOUL_HAZE : FUNERAL_HAZE, (float) (2.4 * size)));
     }
 
-    /** 返しが終わった。揃っていれば弱点が開く。 */
-    private void conclude() {
-        boolean named = litany.pattern().size() == Litany.NAMING_BEATS;
-        int present = 0;
-        int perfect = 0;
-        for (Player player : playersInStage()) {
-            Score score = scores.get(player.getUniqueId());
-            if (score == null) {
-                continue;
-            }
-            present++;
-            if (score.perfect()) {
-                perfect++;
-            }
-        }
-        scores.clear();
-        line.grow(Procession.size(litany.movement()));
-        if (Litany.united(present, perfect)) {
-            open(named ? PilgrimDefinition.NAMING_EXPOSURE_TICKS : PilgrimDefinition.EXPOSURE_TICKS,
-                    named ? "§e名呼びが揃った — 笠が上がり、弱点が露出" : "§e返しが揃った — 笠が上がり、弱点が露出");
-        } else if (owedExposure) {
-            open(PilgrimDefinition.EXPOSURE_TICKS, "§e死者を送った — 笠が上がり、弱点が露出");
-        } else if (litany.movement() != Litany.Movement.DISTANT) {
-            // 弱点の開かなかった返しのあとは、霧を渡って道の別の場所へ移る
-            planCrossing();
-        }
-        owedExposure = false;
+    private void burst(Location at, Wisp.Kind kind) {
+        at.getWorld().spawnParticle(Particle.DUST, at, 12, 0.35, 0.35, 0.35, 0,
+                new Particle.DustOptions(kind == Wisp.Kind.SOUL ? SOUL_HAZE : FUNERAL_HAZE, 2.4f));
+        at.getWorld().playSound(at, "minecraft:particle.soul_escape", 1.0f, 1.2f);
     }
 
     private void open(int ticks, String message) {
@@ -470,114 +425,8 @@ final class PilgrimBoss extends RaidBossBase {
             announce("§7笠は上がらない — 激昂しているあいだ、弱点は閉じている");
             return;
         }
-        crossing = null;
+        rite.interrupt(movement, false);
         exposeWeakPoint(ticks, message);
-        litany.linger(ticks);
-    }
-
-    // ------------------------------------------------------------ 画面下の印
-
-    private void showMarks() {
-        Litany.Part part = litany.part();
-        if (part == Litany.Part.REST) {
-            return;
-        }
-        boolean calling = part == Litany.Part.CALL;
-        List<Toll> pattern = litany.pattern();
-        for (Player player : playersInStage()) {
-            Score score = scores.get(player.getUniqueId());
-            TextComponent.Builder text = Component.text();
-            text.append(Component.text(calling ? "呼び  " : "返し  ",
-                    calling ? NamedTextColor.GRAY : NamedTextColor.WHITE));
-            for (int i = 0; i < pattern.size(); i++) {
-                Toll toll = pattern.get(i);
-                if (calling && i > litany.beat()) {
-                    text.append(Component.text(" ＿ ", NamedTextColor.DARK_GRAY));
-                    continue;
-                }
-                boolean now = i == litany.beat();
-                boolean judged = !calling && score != null && score.settled[i] && toll.asks();
-                Component mark = Component.text(" " + toll.mark()
-                        + (now && toll.asks() ? toll.action() : "")
-                        + (judged ? score.ok(i) ? "○" : "×" : "") + " ", judged
-                        ? score.ok(i) ? NamedTextColor.GREEN : NamedTextColor.DARK_RED : tint(toll));
-                text.append(now ? mark.decorate(TextDecoration.BOLD, TextDecoration.UNDERLINED) : mark);
-            }
-            player.sendActionBar(text.build());
-        }
-    }
-
-    private static NamedTextColor tint(Toll toll) {
-        return switch (toll) {
-            case HIGH -> NamedTextColor.GOLD;
-            case LOW -> NamedTextColor.AQUA;
-            case STILL -> NamedTextColor.RED;
-            case EMPTY -> NamedTextColor.GRAY;
-        };
-    }
-
-    // ------------------------------------------------------------ 霧渡り
-
-    /** 現れる場所を決める。彼も列も、人から離れた場所だけを選ぶ。見つからなければ渡らない。 */
-    private void planCrossing() {
-        List<Player> players = playersInStage();
-        int size = Procession.size(litany.movement());
-        for (int tried = 0; tried < 40; tried++) {
-            double goal = random.nextDouble() * route.length();
-            boolean clear = true;
-            for (int i = -1; i < size && clear; i++) {
-                Location at = onRoute(goal - (i < 0 ? 0 : Procession.behind(i)));
-                for (Player player : players) {
-                    clear &= Math.hypot(player.getLocation().getX() - at.getX(),
-                            player.getLocation().getZ() - at.getZ()) > PilgrimDefinition.MIST_CLEARANCE;
-                }
-            }
-            if (clear && onRoute(goal).distance(origin()) > 10) {
-                crossing = goal;
-                crossingIn = PilgrimDefinition.MIST_WARNING_TICKS;
-                announce("§7彼は霧に入る — 霧の濃くなる場所から、離れて待て");
-                bell("ambient.soul_sand_valley.mood", 0.7f, 1.2f);
-                return;
-            }
-        }
-    }
-
-    private Location onRoute(double distance) {
-        Procession.Step at = route.at(distance);
-        Location location = stageCenter();
-        location.setX(centerX() + at.x());
-        location.setZ(centerZ() + at.z());
-        location.setY(groundY(location));
-        return location;
-    }
-
-    private void cross() {
-        if (crossing == null) {
-            return;
-        }
-        Location goal = onRoute(crossing);
-        crossingIn--;
-        double thick = 1 - (double) crossingIn / PilgrimDefinition.MIST_WARNING_TICKS;
-        if (crossingIn % 2 == 0) {
-            fog(goal, 1.2 + thick, (int) (4 + 12 * thick));
-            fog(origin(), 1.2, (int) (2 + 10 * thick));
-        }
-        if (crossingIn > 0) {
-            return;
-        }
-        double arrived = crossing;
-        crossing = null;
-        along = arrived;
-        Procession.Step at = route.at(arrived);
-        heading = Facing.of(at.dx(), at.dz());
-        line.vanish();
-        reappear(goal, heading);
-        line.lay(back -> {
-            Procession.Step step = route.at(arrived - back);
-            return new double[] {step.x() + centerX(), step.z() + centerZ()};
-        });
-        line.appear();
-        bell("block.bell.resonate", 0.8f, 1.2f);
     }
 
     private void fog(Location at, double wide, int count) {
@@ -624,15 +473,10 @@ final class PilgrimBoss extends RaidBossBase {
     public boolean handleHit(UUID hitEntity, Player attacker, Location from, boolean ranged,
                              Material weapon) {
         if (line.isTail(hitEntity)) {
-            struckDuringSilence(attacker);
             send(attacker, from);
             return true;
         }
-        boolean handled = super.handleHit(hitEntity, attacker, from, ranged, weapon);
-        if (handled) {
-            struckDuringSilence(attacker);
-        }
-        return handled;
+        return super.handleHit(hitEntity, attacker, from, ranged, weapon);
     }
 
     private void send(Player attacker, Location from) {
@@ -646,11 +490,6 @@ final class PilgrimBoss extends RaidBossBase {
             attacker.sendMessage("§7次の死者は、まだ順番を待っている — 魂が立ちのぼるのを待て");
             return;
         }
-        if (!Procession.onBeat(litany.sinceBeat(), attacker.getPing())) {
-            attacker.playSound(tail, "minecraft:entity.player.attack.nodamage", 0.8f, 0.7f);
-            attacker.sendMessage("§7刃は影を素通りした — 拍の頭に合わせて打て");
-            return;
-        }
         int sent = line.sendTail();
         calm();
         bell("block.note_block.chime", 1.0f, 1.2f);
@@ -659,12 +498,7 @@ final class PilgrimBoss extends RaidBossBase {
             announce("§b" + attacker.getName() + " が死者を1人送った §7— あと " + left + " 人で笠が上がる");
             return;
         }
-        if (litany.part() == Litany.Part.REST && !litany.namingNext()) {
-            open(PilgrimDefinition.EXPOSURE_TICKS, "§e死者を送った — 笠が上がり、弱点が露出");
-        } else {
-            owedExposure = true;
-            announce("§b死者を送った §7— 次の間で笠が上がる");
-        }
+        open(PilgrimDefinition.EXPOSURE_TICKS, "§e死者を送った — 笠が上がり、弱点が露出");
     }
 
     /** 停滞とみなすのは「誰も彼にダメージを与えず、影も送らない」ことである。 */
@@ -675,20 +509,16 @@ final class PilgrimBoss extends RaidBossBase {
 
     @Override
     protected String[] enrageWords() {
-        return new String[] {"§4激昂した — 空の拍が無くなり、弱点が閉じる",
-                "§7すべての拍に鈴が鳴る。並びを読み切れ"};
+        return new String[] {"§4激昂した — 弾が最も多くなり、弱点が閉じる",
+                "§7彼を打つか、最後尾の死者を送れば鎮まる"};
     }
 
     // ------------------------------------------------------------ 段階
 
     @Override
     protected void onPhaseTransition(RaidSpecies.Phase from, RaidSpecies.Phase to) {
-        Litany.Movement movement = PilgrimDefinition.movement(to.name());
-        litany.nameThem(movement);
-        before = litany.part();
-        scores.clear();
-        crossing = null;
-        owedExposure = false;
+        movement = PilgrimDefinition.movement(to.name());
+        rite.interrupt(movement, false);
         route = PilgrimRoute.of(movement);
         along = null;
         line.muster(Procession.size(movement), false);
@@ -696,22 +526,12 @@ final class PilgrimBoss extends RaidBossBase {
 
     @Override
     protected String phaseChangeWords() {
-        return "鈴がすべて鳴り、死者の名が呼ばれる";
+        return "葬列が伸び、放たれる魂が増える";
     }
 
     @Override
     protected String caption() {
-        if (!started) {
-            return null;
-        }
-        if (litany.naming()) {
-            return PilgrimDefinition.NAMING;
-        }
-        return switch (litany.part()) {
-            case CALL -> "呼び";
-            case ANSWER -> PilgrimDefinition.ANSWER;
-            case REST -> crossing != null ? "霧渡り" : null;
-        };
+        return started && rite.casting() != null ? rite.casting().title() : null;
     }
 
     // ------------------------------------------------------------ ダメージ
@@ -726,19 +546,16 @@ final class PilgrimBoss extends RaidBossBase {
 
     @Override
     public String status() {
-        StringBuilder marks = new StringBuilder();
-        litany.pattern().forEach(toll -> marks.append(toll.mark()));
-        return super.status() + String.format(" / %s%s %d/%dtick 並び %s / 葬列 %d 体（送った数 %d）",
-                litany.naming() ? "名呼びの" : "", switch (litany.part()) {
-                    case CALL -> "呼び";
-                    case ANSWER -> "返し";
-                    case REST -> "間";
-                }, litany.elapsed(), litany.elapsed() + litany.remaining(), marks, line.size(), line.sent());
+        return super.status() + String.format(" / 鈴 %s 次 %s / 技 %s（次の1発まで %dtick）弾 %d / 葬列 %d 体（送った数 %d）",
+                litany.toll().title(), litany.next().title(),
+                rite.casting() == null ? "なし" : rite.casting().title(), rite.waiting(), flying.size(),
+                line.size(), line.sent());
     }
 
     @Override
     public void despawn() {
         line.discard();
+        flying.clear();
         super.despawn();
     }
 

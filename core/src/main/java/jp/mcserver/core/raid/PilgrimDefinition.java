@@ -8,7 +8,7 @@ import java.util.Map;
  * 不帰の巡礼者（`raid_species.md` §4）。
  *
  * <p>戦の死者の名を鈴に刻み、国へ送り届ける葬司だった者。自ら襲わず、走らない。
- * 攻撃はすべて鈴の拍（{@link Litany}）の上で起き、後ろには葬列（{@link Procession}）が続く。
+ * 鈴（{@link Litany}）は絶えず鳴り、後ろには葬列（{@link Procession}）が続く。技は {@link PilgrimRite} が選ぶ。
  */
 public final class PilgrimDefinition {
 
@@ -24,8 +24,8 @@ public final class PilgrimDefinition {
     /** 1拍の長さ（tick）。鈴も歩みもこれに揃える。 */
     public static final int BEAT_TICKS = Toll.BEAT_TICKS;
 
-    /** 移動の速さ（ブロック/20tick）。最後まで変わらない。 */
-    public static final double MOVE_SPEED = 2.0;
+    /** 移動の速さ（ブロック/20tick）。狂王より5%遅い。最後まで変わらない。 */
+    public static final double MOVE_SPEED = MadKingDefinition.MOVE_SPEED * 0.95;
 
     /** 参加1名のときの体力。 */
     public static final long BASE_HEALTH = 650;
@@ -41,8 +41,8 @@ public final class PilgrimDefinition {
 
     // ------------------------------------------------------------ 技と段階の名前
 
-    public static final String ANSWER = "鈴の返し";
-    public static final String NAMING = "名呼び";
+    /** 後ろに続く亡者に触れること。{@link Procession#TOUCH_DAMAGE}。 */
+    public static final String REVERSAL = "逆生";
 
     public static final String DISTANT = "第一形態「遠鈴」";
     public static final String PROCESSION = "第二形態「葬列」";
@@ -52,31 +52,12 @@ public final class PilgrimDefinition {
 
     // ------------------------------------------------------------ 数値
 
-    /** 1回の返し・1回の名呼びで受ける上限（拍）。 */
-    public static final int ANSWER_LIMIT = 2;
-    public static final int NAMING_LIMIT = 3;
-    public static final double NAMING_DAMAGE = 24;
-    /** しくじった人を葬列へ引き寄せる距離（ブロック）。 */
-    public static final double PULL_BLOCKS = 1.5;
-
-    /** 弱点が開く長さ（tick）。返しか影送りと、名呼び。 */
+    /** 弱点が開く長さ（tick）。 */
     public static final int EXPOSURE_TICKS = 60;
-    public static final int NAMING_EXPOSURE_TICKS = 100;
+    /** 迎鈴で引き寄せるとき、彼の体から離して止める距離（ブロック）。 */
+    public static final double PULL_STOP = 1.6;
 
-    /** 霧渡り。現れる場所に霧が出てから現れるまで（tick）と、人から離す距離（ブロック）。 */
-    public static final int MIST_WARNING_TICKS = 40;
-    public static final double MIST_CLEARANCE = 6;
-
-    /** 1拍しくじったときのダメージ。 */
-    public static double answerDamage(Litany.Movement movement) {
-        return switch (movement) {
-            case DISTANT -> 22;
-            case PROCESSION -> 24;
-            case NO_RETURN -> 26;
-        };
-    }
-
-    /** 段階の名前から、鈴の使い方を引く。 */
+    /** 段階の名前から、激しさの段を引く。 */
     public static Litany.Movement movement(String phase) {
         return switch (phase) {
             case PROCESSION -> Litany.Movement.PROCESSION;
@@ -87,18 +68,19 @@ public final class PilgrimDefinition {
 
     public static RaidSpecies boss() {
         return new RaidSpecies(ID, "不帰の巡礼者", BASE_HEALTH, rig(), List.of(
-                phase(DISTANT, 100, "鈴の並びを覚え、返しの拍に合わせて動け"),
-                phase(PROCESSION, PROCESSION_THRESHOLD, "低い鈴には頭を垂れよ。彼は霧を渡る"),
-                phase(NO_RETURN, NO_RETURN_THRESHOLD, "鈴の音は消えた。杖と、足元の輪を見よ")));
+                phase(DISTANT, 100, "低い鈴は引き寄せ、高い鈴は引き離す。杖の音で間合いを直せ"),
+                phase(PROCESSION, PROCESSION_THRESHOLD, "葬列が伸び、弾が増える。最後尾の死者を送れ"),
+                phase(NO_RETURN, NO_RETURN_THRESHOLD, "間は3秒。列に触れず、送り続けろ")));
     }
 
     /**
-     * 段階。進み方は {@link Litany} が決めるため、技の一覧は名前と長さを示すためだけに持つ。
+     * 段階。技は {@link PilgrimRite} が選ぶため、技の一覧は名前と長さを示すためだけに持つ。
      */
     private static RaidSpecies.Phase phase(String name, int threshold, String gimmick) {
-        return new RaidSpecies.Phase(name, threshold, List.of(MotionSpec.simple(answer(Toll.HIGH, ANSWER)),
-                MotionSpec.simple(answer(Toll.LOW, NAMING))), gimmick, null,
-                new RaidSpecies.Behavior(Litany.REST_BEATS * BEAT_TICKS, BEAT_TICKS, MOVE_SPEED, idle(),
+        return new RaidSpecies.Phase(name, threshold, List.of(
+                MotionSpec.simple(gesture(Wisp.Kind.SOUL.title(), Toll.UNDERTONE, Arm.HELD)),
+                MotionSpec.simple(gesture(Wisp.Kind.FUNERAL.title(), Toll.UNDERTONE, Arm.HELD))), gimmick, null,
+                new RaidSpecies.Behavior(PilgrimRite.delay(movement(name), false), BEAT_TICKS, MOVE_SPEED, idle(),
                         walk()), rig());
     }
 
@@ -250,7 +232,7 @@ public final class PilgrimDefinition {
     /** 半拍は地面を踏んで後ろへ流れ、半拍は前へ運ぶ。踏んでいるあいだは移動と同じ速さで動く。 */
     private static Vec3 foot(double x, double phase) {
         double turn = ((phase / (2 * Math.PI)) % 1 + 1) % 1;
-        double half = MOVE_SPEED * 16 / 4;
+        double half = MOVE_SPEED * 16 * BEAT_TICKS / 80;
         if (turn < 0.5) {
             return PilgrimPose.v(x, 1.9, half * (1 - turn * 4));
         }
@@ -261,32 +243,44 @@ public final class PilgrimDefinition {
 
     // ------------------------------------------------------------ 鈴の身振り
     //
-    // 1つの身振りは1拍ぶんで、<b>拍の頭が真ん中（10tickめ）</b>に来る。始まりと終わりは
+    // 1つの身振りは1拍ぶんで、<b>拍の頭が真ん中</b>（{@link #HEAD}）に来る。始まりと終わりは
     // 同じ構えなので、どの鈴の次にどの鈴が来てもつながる。
 
-    private static final int HEAD = BEAT_TICKS / 2;
-    /** 呼びの身振りの大きさ。返しを 1 とする。 */
-    private static final double CALL_STRENGTH = 0.45;
+    /** 身振りのうち、拍の頭に当たる tick。 */
+    public static final int HEAD = BEAT_TICKS / 2;
 
-    /** 返しの身振り。立ち止まり、杖で地面を突く瞬間が拍の頭になる。 */
-    public static Animation answer(Toll toll) {
-        return answer(toll, "返し " + toll.action());
+    /** 技を放つ左手。1拍かけて掲げ、放ち終えると1拍かけて下ろす。 */
+    public enum Arm {
+        DOWN, RISING, HELD, FALLING;
+
+        private double raised(double t) {
+            double ease = t * t * (3 - 2 * t);
+            return switch (this) {
+                case DOWN -> 0;
+                case RISING -> ease;
+                case HELD -> 1;
+                case FALLING -> 1 - ease;
+            };
+        }
     }
 
-    private static Animation answer(Toll toll, String name) {
-        return PilgrimPose.bake(rig(), name, BEAT_TICKS, true, tick -> ringing(standing(0), toll, tick, 1));
+    /** 歩きながら鈴を鳴らす、1拍ぶんの動き。 */
+    public static Animation gesture(Toll toll, Arm arm) {
+        return gesture(toll.title() + " " + arm, toll, arm);
     }
 
-    /** 呼びの身振り。歩きながら、同じ鈴を小さく鳴らす。 */
-    public static Animation call(Toll toll) {
-        return PilgrimPose.bake(rig(), "呼び " + toll.action(), BEAT_TICKS, true,
-                tick -> ringing(walking((tick + HEAD) % BEAT_TICKS), toll, tick, CALL_STRENGTH));
+    private static Animation gesture(String name, Toll toll, Arm arm) {
+        return PilgrimPose.bake(rig(), name, BEAT_TICKS, true, tick -> pose(toll, arm, tick));
     }
 
-    /** 身振りの1tickの姿勢（世界座標、単位）。 */
-    static Map<String, Skeleton.Mat4> gesture(Toll toll, int tick, boolean calling) {
-        return (calling ? ringing(walking((tick + HEAD) % BEAT_TICKS), toll, tick, CALL_STRENGTH)
-                : ringing(standing(0), toll, tick, 1)).solve();
+    /** 身振りの1tickの姿勢。 */
+    static PilgrimPose pose(Toll toll, Arm arm, int tick) {
+        PilgrimPose pose = ringing(walking((tick + BEAT_TICKS - HEAD) % BEAT_TICKS), toll, tick);
+        double raised = arm.raised((double) tick / BEAT_TICKS);
+        pose.left = pose.left.plus(PilgrimPose.v(-0.9, 4.9, 6.1).times(raised));
+        pose.lean -= 1.5 * raised;
+        pose.sleeves += 3 * raised;
+        return pose;
     }
 
     /** 弱点の露わになった姿。笠が持ち上がり、天を仰いで立ち尽くす。 */
@@ -310,52 +304,41 @@ public final class PilgrimDefinition {
     /**
      * 鈴の身振りを足す。
      *
-     * @param tick     0 から {@link #BEAT_TICKS}。{@link #HEAD} が拍の頭
-     * @param strength 1 で杖が床に届く。歩きながらの呼びでは小さくする
+     * @param tick 0 から {@link #BEAT_TICKS}。{@link #HEAD} が拍の頭
      */
-    private static PilgrimPose ringing(PilgrimPose pose, Toll toll, int tick, double strength) {
+    private static PilgrimPose ringing(PilgrimPose pose, Toll toll, int tick) {
         double u = tick - HEAD;
         // 始まりと終わりで 0、まん中で 1 になる重み
         double weight = Math.pow(Math.cos(Math.PI * u / BEAT_TICKS), 2);
-        double strike = u < 0 ? Math.pow(1 + u / HEAD, 3) : Math.pow(1 - u / HEAD, 1.6);
+        double strike = u < 0 ? Math.pow(1 + u / HEAD, 3) : Math.pow(Math.max(0, 1 - u / HEAD), 1.6);
         double wind = u < 0 ? Math.sin(Math.PI * (1 + u / HEAD)) : 0;
         double after = u >= 0 ? u : u + BEAT_TICKS;
-        double fade = Math.exp(-after / 5.0) * (1 - after / BEAT_TICKS);
+        double fade = Math.exp(-after / 6.0) * (1 - after / BEAT_TICKS);
         switch (toll) {
-            case HIGH -> {
-                // 高く掲げてから、鋭く突く
-                lift(pose, strength * 7.5 * wind);
-                plant(pose, strength * strike);
-                pose.lean += strength * (4 * strike - 3 * wind);
-                pose.hatPitch -= strength * 6 * wind;
-                pose.skirt -= 3 * strike;
-                pose.left = pose.left.plus(PilgrimPose.v(0.8 * wind, 2.2 * wind, 1.5 * strike).times(strength));
-                ring(pose, strength * 34 * fade, after, 2.4);
+            case RETURN -> {
+                // 杖を高く掲げ、鈴を鋭く振り鳴らす
+                lift(pose, 6.5 * weight);
+                pose.lean -= 2.5 * weight;
+                pose.hatPitch -= 4 * weight;
+                pose.right = pose.right.plus(PilgrimPose.v(0, 0, 2.0 * weight));
+                ring(pose, 34 * fade, after, 2.0);
             }
-            case LOW -> {
-                // 杖を立てたまま、深く頭を垂れる
-                plant(pose, strength * weight);
-                pose.lean += strength * 13 * weight;
-                pose.nod += strength * 12 * weight;
+            case WELCOME -> {
+                // 杖を立てたまま頭を垂れ、招くように鈴を重く揺らす
+                plant(pose, 0.35 * weight);
+                pose.lean += 7 * weight;
+                pose.nod += 9 * weight;
                 // 前へ傾いたぶん裾が後ろへ逃げ、脚が出てしまうので引き戻す
-                pose.skirt -= 7 * weight;
-                pose.left = pose.left.plus(PilgrimPose.v(-1.5, 1.5, 2.5).times(strength * weight));
-                ring(pose, strength * 20 * fade, after, 1.1);
+                pose.skirt -= 4 * weight;
+                ring(pose, 24 * fade, after, 0.9);
             }
-            case STILL -> {
-                // 突く手前で止める。鈴は傾いたまま、宙で凍る
-                double hold = Math.min(1, 1.9 * weight);
-                lift(pose, strength * 4.5 * hold);
-                pose.right = pose.right.plus(PilgrimPose.v(0, 0, 3.0 * strength * hold));
-                pose.lean += strength * 2 * hold;
-                for (int i = 0; i < pose.ringPitch.length; i++) {
-                    pose.ringPitch[i] = pose.ringPitch[i] * (1 - hold) + 26 * strength * hold;
-                    pose.ringRoll[i] = pose.ringRoll[i] * (1 - hold) + (i % 2 == 0 ? 14 : -14) * strength * hold;
-                }
-            }
-            case EMPTY -> {
-                plant(pose, strength * 0.3 * weight);
-                ring(pose, strength * 7 * fade, after, 1.8);
+            case UNDERTONE -> {
+                // 少し持ち上げてから、石突きで床を叩く
+                lift(pose, 2.5 * wind);
+                plant(pose, strike);
+                pose.lean += 2 * strike;
+                pose.skirt -= 3 * strike;
+                ring(pose, 9 * fade, after, 1.5);
             }
         }
         return pose;

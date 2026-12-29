@@ -55,7 +55,7 @@ final class PropDisplay {
             case MadKingDefinition.RIDER_MODEL -> new Vanilla(Material.SADDLE, 2.4f);
             case MadKingDefinition.ARROW_MODEL -> new Vanilla(Material.ARROW, 1.2f);
             case MadKingDefinition.STONE_MODEL -> new Vanilla(Material.COBBLESTONE, 2.0f);
-            default -> modelId >= Procession.Shade.MONK.model()
+            default -> modelId >= Procession.Shade.PLAIN.model()
                     ? new Vanilla(Material.SKELETON_SKULL, 1.6f)
                     : new Vanilla(MadKingDefinition.RIDER_FRAMES.contains(modelId)
                     ? Material.SADDLE : Material.WITHER_SKELETON_SKULL, 1.6f);
