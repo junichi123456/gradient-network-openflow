@@ -24,8 +24,8 @@ public final class PilgrimDefinition {
     /** 1拍の長さ（tick）。鈴も歩みもこれに揃える。 */
     public static final int BEAT_TICKS = Toll.BEAT_TICKS;
 
-    /** 移動の速さ（ブロック/20tick）。狂王より5%遅い。最後まで変わらない。 */
-    public static final double MOVE_SPEED = MadKingDefinition.MOVE_SPEED * 0.95;
+    /** 移動の速さ（ブロック/20tick）。狂王の57%。最後まで変わらない。 */
+    public static final double MOVE_SPEED = MadKingDefinition.MOVE_SPEED * 0.57;
 
     /** 参加1名のときの体力。 */
     public static final long BASE_HEALTH = 650;

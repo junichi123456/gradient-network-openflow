@@ -195,8 +195,8 @@ public final class PilgrimTests {
                     counts.get(Wisp.Kind.SOUL).stream().allMatch(n -> n >= 2 && n <= 4)
                             && counts.get(Wisp.Kind.FUNERAL).stream().allMatch(n -> n >= 5 && n <= 8));
         }
-        check.accept("巡礼者は狂王より5%遅い（" + PilgrimDefinition.MOVE_SPEED + "）",
-                Math.abs(PilgrimDefinition.MOVE_SPEED / MadKingDefinition.MOVE_SPEED - 0.95) < 1e-9);
+        check.accept("巡礼者の歩みは狂王の57%（" + PilgrimDefinition.MOVE_SPEED + "）",
+                Math.abs(PilgrimDefinition.MOVE_SPEED / MadKingDefinition.MOVE_SPEED - 0.57) < 1e-9);
     }
 
     private static void routes(BiConsumer<String, Boolean> check) {
