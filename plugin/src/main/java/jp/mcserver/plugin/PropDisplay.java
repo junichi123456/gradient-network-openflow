@@ -2,6 +2,7 @@ package jp.mcserver.plugin;
 
 import jp.mcserver.core.raid.MadKingDefinition;
 import jp.mcserver.core.raid.Procession;
+import jp.mcserver.core.raid.WeaverDefinition;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Display;
@@ -55,6 +56,9 @@ final class PropDisplay {
             case MadKingDefinition.RIDER_MODEL -> new Vanilla(Material.SADDLE, 2.4f);
             case MadKingDefinition.ARROW_MODEL -> new Vanilla(Material.ARROW, 1.2f);
             case MadKingDefinition.STONE_MODEL -> new Vanilla(Material.COBBLESTONE, 2.0f);
+            case WeaverDefinition.STAR_MODEL -> new Vanilla(Material.NETHER_STAR, 1.8f);
+            case WeaverDefinition.MOON_MODEL -> new Vanilla(Material.PEARLESCENT_FROGLIGHT, 3.4f);
+            case WeaverDefinition.COCOON_MODEL -> new Vanilla(Material.COBWEB, 3.6f);
             default -> modelId >= Procession.Shade.PLAIN.model()
                     ? new Vanilla(Material.SKELETON_SKULL, 1.6f)
                     : new Vanilla(MadKingDefinition.RIDER_FRAMES.contains(modelId)
@@ -84,6 +88,13 @@ final class PropDisplay {
     PropDisplay face(double yawDegrees) {
         turn(new Quaternionf().rotateY((float) Math.toRadians(-yawDegrees)));
         return this;
+    }
+
+    /** 好きな向きへ、{@code ticks} かけて回す。 */
+    void spin(Quaternionf to, int ticks) {
+        entity.setInterpolationDelay(0);
+        entity.setInterpolationDuration(ticks);
+        turn(to);
     }
 
     /** 切っ先を向ける。 */

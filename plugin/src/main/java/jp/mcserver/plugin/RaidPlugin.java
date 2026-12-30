@@ -11,6 +11,7 @@ import jp.mcserver.core.raid.HollowGuardDefinition;
 import jp.mcserver.core.raid.KnightDefinition;
 import jp.mcserver.core.raid.MadKingDefinition;
 import jp.mcserver.core.raid.PilgrimDefinition;
+import jp.mcserver.core.raid.WeaverDefinition;
 import jp.mcserver.core.raid.RaidDrop;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -208,6 +209,21 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                             player.sendMessage("§7半径30の平らな場所か、会場（/raid warp）で戦ってください");
                         }
                     }
+                    case "weaver" -> {
+                        // 糸は最大24ブロック伸びる。会場では床の真ん中に合わせる
+                        Location at = RaidArena.isArena(player.getLocation())
+                                ? RaidArena.center(player.getWorld()) : player.getLocation();
+                        WeaverBoss boss = new WeaverBoss(this, at);
+                        boss.spawn();
+                        active.add(boss);
+                        player.sendMessage("綻びの織女を召喚しました（参加人数 "
+                                + boss.participants() + " / 体力 " + boss.maxHealth() + "）");
+                        player.sendMessage("§7糸そのものは無害。§f白く光った糸は星§7が、§b青く光った糸は月§7が走る。"
+                                + "体が糸で覆われたら手を止めろ");
+                        if (!RaidArena.isArena(player.getLocation())) {
+                            player.sendMessage("§7半径30の平らな場所か、会場（/raid warp）で戦ってください");
+                        }
+                    }
                     case "hollow" -> {
                         HollowGuardBoss boss = new HollowGuardBoss(this, player.getLocation());
                         boss.spawn();
@@ -313,6 +329,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
             HollowGuardDefinition.useAuthoredModels(true);
             MadKingDefinition.useAuthoredModels(true);
             PilgrimDefinition.useAuthoredModels(true);
+            WeaverDefinition.useAuthoredModels(true);
         }
     }
 
@@ -332,11 +349,13 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         HollowGuardDefinition.useAuthoredModels(authored);
         MadKingDefinition.useAuthoredModels(authored);
         PilgrimDefinition.useAuthoredModels(authored);
+        WeaverDefinition.useAuthoredModels(authored);
         int reborn = 0;
         List<Location> knightPlaces = new ArrayList<>();
         List<Location> hollowPlaces = new ArrayList<>();
         List<Location> kingPlaces = new ArrayList<>();
         List<Location> pilgrimPlaces = new ArrayList<>();
+        List<Location> weaverPlaces = new ArrayList<>();
         for (RaidBoss boss : active) {
             if (boss instanceof KnightBoss knight) {
                 knightPlaces.add(knight.location());
@@ -346,6 +365,8 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                 kingPlaces.add(king.stageCenter());
             } else if (boss instanceof PilgrimBoss pilgrim) {
                 pilgrimPlaces.add(pilgrim.stageCenter());
+            } else if (boss instanceof WeaverBoss weaver) {
+                weaverPlaces.add(weaver.stageCenter());
             }
         }
         active.removeIf(boss -> {
@@ -375,6 +396,12 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         }
         for (Location place : pilgrimPlaces) {
             PilgrimBoss boss = new PilgrimBoss(this, place);
+            boss.spawn();
+            active.add(boss);
+            reborn++;
+        }
+        for (Location place : weaverPlaces) {
+            WeaverBoss boss = new WeaverBoss(this, place);
             boss.spawn();
             active.add(boss);
             reborn++;

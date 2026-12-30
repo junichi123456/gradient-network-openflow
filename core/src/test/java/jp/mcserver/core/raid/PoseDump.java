@@ -35,8 +35,7 @@ public final class PoseDump {
             }
             if (args[i].equals("weaver")) {
                 Rig rig = WeaverDefinition.rig();
-                poses.add(json(rig, Skeleton.placements(rig, args[i + 2].equals("walk") ? WeaverDefinition.glide()
-                        : WeaverDefinition.idle(), Integer.parseInt(args[i + 3]))));
+                poses.add(json(rig, Skeleton.placements(rig, weaver(args[i + 2]), Integer.parseInt(args[i + 3]))));
                 continue;
             }
             RaidSpecies boss = args[i].equals("knight")
@@ -60,6 +59,16 @@ public final class PoseDump {
         }
         Files.writeString(Path.of(args[0]), "[" + String.join(",\n", poses) + "]",
                 StandardCharsets.UTF_8);
+    }
+
+    /** 織女の動き。待機・移動・露わのほかは、技の名前（{@link Eminence}）で選ぶ。 */
+    private static Animation weaver(String name) {
+        return switch (name) {
+            case "walk" -> WeaverDefinition.glide(0);
+            case "idle" -> WeaverDefinition.idle();
+            case "bared" -> WeaverDefinition.bared();
+            default -> WeaverDefinition.gesture(Eminence.valueOf(name));
+        };
     }
 
     /** 巡礼者の動き。{@code toll:WELCOME:HELD} の形で、鈴の身振りも選べる。 */

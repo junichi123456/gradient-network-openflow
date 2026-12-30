@@ -52,7 +52,7 @@ final class RaidHost implements Listener {
      *
      * <p><b>騎士と虚刃の衛士の2種である。</b>覇権の狂王は実装済みだが、出現順が最後の
      * 5番目と決まっているため、3・4番目の種ができるまで入れない（{@code raid_species.md} §3）。
-     * 不帰の巡礼者は3番目の候補だが、順番と数値を実機で確かめてから入れる（同 §4）。
+     * 不帰の巡礼者は3番目、綻びの織女は4番目の候補だが、数値を実機で確かめてから入れる（同 §4・§5）。
      * それまでは {@code /raid spawn} と、それぞれの単身討伐許可証で戦える。
      */
     private static final Raid.Rotation ROTATION = new Raid.Rotation(List.of("knight", "hollow"));
@@ -212,6 +212,12 @@ final class RaidHost implements Listener {
             pilgrim.spawn();
             boss = pilgrim;
             label = "不帰の巡礼者";
+        } else if (species.equals(jp.mcserver.core.raid.WeaverDefinition.ID)) {
+            WeaverBoss weaver = new WeaverBoss(plugin, RaidArena.bossDrop(world),
+                    RaidArena.FACING_NORTH, true);
+            weaver.spawn();
+            boss = weaver;
+            label = "綻びの織女";
         } else if (species.startsWith("hollow")) {
             HollowGuardBoss hollow = new HollowGuardBoss(plugin, RaidArena.bossDrop(world),
                     RaidArena.FACING_NORTH, true);

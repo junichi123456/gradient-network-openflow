@@ -130,10 +130,14 @@ final class Sculpture {
         /** 珠。 */
         PEARL,
         /** 冠に挿した赤い花。 */
-        PETAL;
+        PETAL,
+        /** 糸をたどる星と、体を覆う糸。自ら光る。 */
+        STARRY,
+        /** 糸をたどる月。自ら光る。 */
+        LUNAR;
 
         boolean glows() {
-            return this == EYE || this == EDGE || this == GHOST || this == GHOST_EDGE
+            return this == STARRY || this == LUNAR || this == EYE || this == EDGE || this == GHOST || this == GHOST_EDGE
                     || this == GOLD || this == AMETHYST || this == AURUM
                     || this == EYEBALL;
         }

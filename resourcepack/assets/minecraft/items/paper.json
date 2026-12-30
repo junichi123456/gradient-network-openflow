@@ -177,6 +177,9 @@
       { "threshold": 6029, "model": { "type": "minecraft:model", "model": "weaver/leg7_tip" } },
       { "threshold": 6030, "model": { "type": "minecraft:model", "model": "weaver/leg8" } },
       { "threshold": 6031, "model": { "type": "minecraft:model", "model": "weaver/leg8_tip" } },
+      { "threshold": 6041, "model": { "type": "minecraft:model", "model": "weaver/sky_star" } },
+      { "threshold": 6042, "model": { "type": "minecraft:model", "model": "weaver/sky_moon" } },
+      { "threshold": 6043, "model": { "type": "minecraft:model", "model": "weaver/sky_cocoon" } },
       { "threshold": 9000, "model": { "type": "minecraft:model", "model": "knight/calibration" } }
     ]
   }

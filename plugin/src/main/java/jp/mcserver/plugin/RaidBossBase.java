@@ -372,6 +372,11 @@ abstract class RaidBossBase implements RaidBoss {
      *
      * @param tick 動きの中の時刻
      */
+    /** 次の {@link #play} を、いまの姿勢からつなぎ直す。同じ動きをはじめから出し直すときに使う。 */
+    void replay() {
+        playing = "";
+    }
+
     void play(Animation animation, int tick) {
         if (!animation.name().equals(playing)) {
             playing = animation.name();
@@ -906,6 +911,11 @@ abstract class RaidBossBase implements RaidBoss {
         return state == State.MOTION && motion != null ? motion.name() : null;
     }
 
+    /** 個体の体に届いた攻撃を、ダメージにせず受け流すか（綻びの織女のスポットライト）。 */
+    protected boolean wards(Player attacker) {
+        return false;
+    }
+
     /** 個体の体に、ダメージが通った直後に呼ばれる。 */
     protected void onDealt(Player attacker, double dealt) {
     }
@@ -1215,6 +1225,9 @@ abstract class RaidBossBase implements RaidBoss {
         if (WeaponDamage.rejected(weapon)) {
             attacker.sendMessage("§7その武器は通らない");
             sound("entity.zombie.attack_iron_door", 0.8f, 1.7f);
+            return true;
+        }
+        if (wards(attacker)) {
             return true;
         }
         if (state == State.MOTION && motion != null) {

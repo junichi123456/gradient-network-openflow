@@ -71,7 +71,10 @@ public final class ModelPack {
         }
         if (args.length > 1 && args[1].equals(WeaverDefinition.ID)) {
             Map<Integer, String> only = new TreeMap<>();
-            weaver(root, only);
+            if (args.length < 3) {
+                weaver(root, only);
+            }
+            sky(root, only);
             Files.writeString(items.resolve("paper.json"), dispatch(only), StandardCharsets.UTF_8);
             return;
         }
@@ -98,6 +101,7 @@ public final class ModelPack {
         pilgrim(root, dispatch);
         shades(root, dispatch);
         weaver(root, dispatch);
+        sky(root, dispatch);
 
         Files.writeString(items.resolve("paper.json"), dispatch(dispatch),
                 StandardCharsets.UTF_8);
@@ -241,6 +245,18 @@ public final class ModelPack {
             dispatch.put(part.modelId(), WeaverDefinition.ID + "/" + file);
         }
         baker.write(root.resolve("assets/minecraft/textures"));
+    }
+
+    /** 織女が技に使う、星・月・体を覆う糸。 */
+    private static void sky(Path root, Map<Integer, String> dispatch) throws IOException {
+        Path models = root.resolve("assets/minecraft/models/" + WeaverDefinition.ID);
+        SculptureBaker sky = new SculptureBaker("item/" + WeaverDefinition.ID + "/sky");
+        for (WeaverProps.Prop prop : WeaverProps.Prop.values()) {
+            sky.add(models.resolve(prop.file + ".json"), "飾り / ID " + prop.id, WeaverProps.of(prop),
+                    MadKingDefinition.PROP_MODEL_SCALE, Vec3.ZERO, prop.density);
+            dispatch.put(prop.id, WeaverDefinition.ID + "/" + prop.file);
+        }
+        sky.write(root.resolve("assets/minecraft/textures"));
     }
 
     /** 待機の最初の姿勢での、部位ごとの向き。陰影の補正に使う。 */

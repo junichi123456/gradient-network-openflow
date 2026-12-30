@@ -145,9 +145,39 @@ final class Loomwork {
                 blend(c, 240, 96, 72, 0.45 * edge);
                 return c;
             }
+            case STARRY -> {
+                // 芯は白く、棘の先ほど淡い金になる
+                double far = Math.min(1, Math.sqrt(Sculpture.dot(at, at)) / 14);
+                double k = 0.94 + 0.10 * facing + (fine - 0.5) * 0.05;
+                double[] c = {255 * k, 252 * k, 240 * k, 255};
+                blend(c, 255, 214, 122, 0.75 * far * far);
+                blend(c, 255, 255, 255, 0.6 * edge);
+                return c;
+            }
+            case LUNAR -> {
+                double k = 1.02 + 0.08 * facing + (fine - 0.5) * 0.05;
+                double[] c = {228 * k, 236 * k, 252 * k, 255};
+                // 海と、縁の明るい窪み
+                double sea = Math.max(0, Math.min(1, (cloud(41, at, 17) - 0.44) * 4));
+                blend(c, 138, 156, 204, 0.60 * sea);
+                double[] way = Sculpture.normalize(at);
+                for (double[] pit : PITS) {
+                    double away = Math.acos(Math.min(1, Sculpture.dot(way, Sculpture.normalize(
+                            Sculpture.p(pit[0], pit[1], pit[2]))))) / pit[3];
+                    blend(c, 150, 166, 208, away < 0.86 ? 0.50 * (0.5 + 0.5 * away) : 0);
+                    blend(c, 252, 254, 255, away >= 0.86 && away < 1.08 ? 0.85 : 0);
+                }
+                return c;
+            }
             default -> throw new IllegalStateException("未知の素材: " + finish);
         }
     }
+
+    /** 月の窪み。向きと、広がり（ラジアン）。 */
+    private static final double[][] PITS = {{0.5, 0.6, 0.8, 0.24}, {-0.6, -0.2, 0.8, 0.30}, {0.1, -0.7, 0.7, 0.17},
+            {-0.3, 0.8, 0.4, 0.15}, {0.9, -0.1, 0.3, 0.26}, {-0.9, 0.3, 0.1, 0.20}, {0.4, 0.2, -0.9, 0.32},
+            {-0.5, 0.5, -0.7, 0.22}, {-0.2, -0.6, -0.8, 0.26}, {0.7, -0.6, -0.3, 0.16}, {0.8, 0.6, -0.1, 0.13},
+            {-0.7, -0.7, 0.1, 0.18}, {0.3, 0.0, 0.95, 0.12}, {0.0, 0.95, -0.2, 0.18}};
 
     // ------------------------------------------------------------ 布
 
