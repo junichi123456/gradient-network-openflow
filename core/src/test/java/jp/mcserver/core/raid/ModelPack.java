@@ -218,14 +218,15 @@ public final class ModelPack {
     /** 綻びの織女。見た目だけを先に作るため、骨格から直接書き出す。 */
     private static void weaver(Path root, Map<Integer, String> dispatch) throws IOException {
         WeaverDefinition.useAuthoredModels(true);
-        Map<String, String> names = new java.util.HashMap<>(Map.of("胴", "torso", "頭", "head", "織り枠", "frame",
+        Map<String, String> names = new java.util.HashMap<>(Map.of("胴", "torso", "頭", "head", "蜘蛛の胴", "abdomen",
                 "右腕", "arm_right", "右前腕", "forearm_right", "左腕", "arm_left", "左前腕", "forearm_left",
-                "黒旗", "banner_black", "赤旗", "banner_red", "白旗", "banner_white"));
-        String[] tools = {"spear_needle", "pin", "sewing_needle", "shears", "spool", "probe"};
-        for (int i = 0; i < tools.length; i++) {
+                "ドレス", "gown", "右足", "foot_right", "左足", "foot_left"));
+        names.putAll(Map.of("裾右", "train_right", "裾左", "train_left", "金衣右", "gold_right",
+                "金衣左", "gold_left", "金衣内", "gold_inner"));
+        for (int i = 0; i < WeaverPose.LIMBS.length; i++) {
             String limb = WeaverPose.LIMBS[i].name();
-            names.put(limb, "limb" + (i + 1));
-            names.put(limb + "先", "limb" + (i + 1) + "_" + tools[i]);
+            names.put(limb, "leg" + (i + 1));
+            names.put(limb + "先", "leg" + (i + 1) + "_tip");
         }
         Path models = root.resolve("assets/minecraft/models/" + WeaverDefinition.ID);
         SculptureBaker baker = new SculptureBaker("item/" + WeaverDefinition.ID + "/sculpt");

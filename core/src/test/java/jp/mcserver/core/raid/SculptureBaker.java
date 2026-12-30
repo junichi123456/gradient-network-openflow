@@ -744,6 +744,14 @@ final class SculptureBaker {
                     double tone = royal ? shade(bent) / panel.drawn : panel.tone;
                     double open = sample(shadow, (px + 0.5) / panel.width,
                             (py + 0.5) / panel.height);
+                    if (woven) {
+                        // 織女の肌は、面の重なりが作る細い影で汚れないように、影を浅くする
+                        open = 1 - (1 - open) * switch (finish) {
+                            case MASK, GLANCE -> 0.26;
+                            case FLESH -> 0.50;
+                            default -> 1.0;
+                        };
+                    }
                     // 隙間は黒ではなく紫へ沈める（空の色が回り込む）
                     double dark = Math.pow(1 - open, 1.15);
                     color[0] *= (1 - 0.86 * dark) * tone;

@@ -18,11 +18,11 @@ public final class WeaverDefinition {
 
     public static final String ID = "weaver";
 
-    /** 裾の先から冠の先までの高さと、腕をたたんだ幅（ブロック）。 */
-    public static final double HEIGHT = 4.2;
+    /** 床から冠の先までの高さと、蜘蛛の脚を除いた幅（ブロック）。 */
+    public static final double HEIGHT = 3.9;
     public static final double WIDTH = 2.2;
-    /** 吊られているときの、裾の先の床からの高さ（ブロック）。 */
-    public static final double HOVER = 1.0;
+    /** 移動の速さ（毎秒のブロック数）。脚の運びをこれに合わせ、床を滑らないようにする。 */
+    public static final double MOVE_SPEED = 3.0;
 
     /** 弱点（頭）の倍率と、背の腕の軽減。 */
     public static final double HEAD_MULTIPLIER = 2.5;
@@ -61,20 +61,25 @@ public final class WeaverDefinition {
         List<Piece> pieces = new ArrayList<>(List.of(
                 new Piece("胴", null, 6001, Appearance.box(CLOTH, 0.70, 1.20, 0.50)),
                 new Piece("頭", "胴", 6002, Appearance.box(PALE, 0.45, 0.60, 0.45)),
-                new Piece("織り枠", "胴", 6003, Appearance.box("GOLD_BLOCK", 2.30, 2.30, 0.10)),
+                new Piece("蜘蛛の胴", "胴", 6003, Appearance.box(CHITIN, 0.75, 0.60, 0.60)),
                 new Piece("右腕", "胴", 6004, Appearance.limb(CLOTH, 0.30, 0.60, 0.30)),
                 new Piece("右前腕", "右腕", 6005, Appearance.limb(PALE, 0.16, 0.70, 0.16)),
                 new Piece("左腕", "胴", 6006, Appearance.limb(CLOTH, 0.30, 0.60, 0.30)),
                 new Piece("左前腕", "左腕", 6007, Appearance.limb(CLOTH, 0.30, 0.70, 0.30)),
-                new Piece("黒旗", "胴", 6008, Appearance.limb(CLOTH, 0.90, 2.10, 0.20)),
-                new Piece("赤旗", "胴", 6009, Appearance.limb("RED_WOOL", 0.70, 2.10, 0.50)),
-                new Piece("白旗", "胴", 6010, Appearance.limb("WHITE_WOOL", 0.70, 2.10, 0.50))));
+                new Piece("ドレス", "胴", 6008, Appearance.limb(CLOTH, 0.70, 2.00, 0.50)),
+                new Piece("右足", "ドレス", 6009, Appearance.limb(PALE, 0.16, 1.05, 0.16)),
+                new Piece("左足", "ドレス", 6010, Appearance.limb(PALE, 0.16, 1.05, 0.16)),
+                new Piece("裾右", "胴", 6011, Appearance.limb(CLOTH, 0.60, 2.05, 0.30)),
+                new Piece("裾左", "胴", 6012, Appearance.limb(CLOTH, 0.60, 2.05, 0.30)),
+                new Piece("金衣右", "胴", 6013, Appearance.box("GOLD_BLOCK", 0.30, 1.80, 0.08)),
+                new Piece("金衣左", "胴", 6014, Appearance.box("GOLD_BLOCK", 0.30, 1.80, 0.08)),
+                new Piece("金衣内", "胴", 6015, Appearance.box("GOLD_BLOCK", 0.20, 1.20, 0.08))));
         for (int i = 0; i < WeaverPose.LIMBS.length; i++) {
             WeaverPose.Limb limb = WeaverPose.LIMBS[i];
-            pieces.add(new Piece(limb.name(), "胴", 6011 + i * 2,
-                    Appearance.limb(CHITIN, 0.20, limb.upper() / 16, 0.20)));
-            pieces.add(new Piece(limb.name() + "先", limb.name(), 6012 + i * 2,
-                    Appearance.limb(CHITIN, 0.16, limb.lower() / 16, 0.16)));
+            pieces.add(new Piece(limb.name(), "胴", 6016 + i * 2,
+                    Appearance.limb(CHITIN, 0.12, limb.upper() / 16, 0.12)));
+            pieces.add(new Piece(limb.name() + "先", limb.name(), 6017 + i * 2,
+                    Appearance.limb(CHITIN, 0.10, limb.lower() / 16, 0.10)));
         }
         return List.copyOf(pieces);
     }
@@ -96,45 +101,51 @@ public final class WeaverDefinition {
             }
             parts.add(part);
         }
-        return new Rig(parts, HEIGHT + HOVER, WIDTH);
+        return new Rig(parts, HEIGHT, WIDTH);
     }
 
-    /** 立ち姿での、部位ごとの姿勢。裾の先を 0 とした、彫刻の座標である。 */
+    /** 立ち姿での、部位ごとの姿勢。床を 0 とした、彫刻の座標である。 */
     static Map<String, Skeleton.Mat4> stance() {
-        WeaverPose pose = standing(0);
-        pose.hover = 0;
-        return pose.solve();
+        return standing(0).solve();
     }
 
-    // ------------------------------------------------------------ 立ち姿と、渡る姿
+    // ------------------------------------------------------------ 立ち姿と、歩み
 
     private static final int IDLE_TICKS = 80;
-    private static final int GLIDE_TICKS = 40;
+    /** 歩みの1巡。蜘蛛の脚は左右4本ずつを、互い違いに運ぶ。 */
+    static final int WALK_TICKS = 16;
+    /** 1巡のうち、脚が床に着いているtick数。 */
+    static final int GRIP_TICKS = 10;
+
+    /** 0 から始まり、1巡で 0 へ戻る揺れ。 */
+    private static double wag(double turn, double late) {
+        return Math.sin(turn - late) + Math.sin(late);
+    }
 
     private static WeaverPose standing(int tick) {
         double turn = 2 * Math.PI * tick / IDLE_TICKS;
         double breath = Math.sin(turn);
         WeaverPose pose = new WeaverPose();
-        // 糸に吊られた体が、ゆっくり上下しながら左右へ揺れる
-        pose.rise = 0.7 * breath;
-        pose.sway = 0.8 * (Math.sin(turn + 0.6) - Math.sin(0.6));
-        pose.roll = 0.7 * Math.sin(turn);
-        pose.nod += 1.2 * breath;
-        pose.right = pose.right.plus(PilgrimPose.v(0, 0.25 * breath, 0));
-        pose.left = pose.left.plus(PilgrimPose.v(0, 0.35 * breath, 0));
-        pose.frame = 0.8 * Math.sin(turn);
-        for (int i = 0; i < 3; i++) {
-            pose.swing[i] = 1.6 * (Math.sin(turn - 0.7 - i * 0.5) + Math.sin(0.7 + i * 0.5));
-            pose.drift[i] = 1.2 * (Math.sin(turn - 1.0 - i * 0.3) + Math.sin(1.0 + i * 0.3));
+        // 両足は動かさず、胸だけが息をする
+        pose.rise = 0.12 * breath;
+        pose.nod += 1.4 * breath;
+        pose.glance += 1.6 * wag(turn, 0.8);
+        pose.right = pose.right.plus(PilgrimPose.v(0, 0.22 * breath, 0));
+        pose.left = pose.left.plus(PilgrimPose.v(0, 0.12 * breath, 0));
+        for (int i = 0; i < 2; i++) {
+            pose.swing[i] = 0.8 * wag(turn, 0.7 + i * 0.6);
+            pose.drift[i] = 0.7 * wag(turn, 1.0 + i * 0.5);
         }
-        // 六本の腕は、ばらばらに糸を探る。下の段ほど小さく動く
-        double[] reach = {2.6, 1.6, 2.2, 2.2, 1.6, 3.2};
-        for (int i = 0; i < 6; i++) {
+        // 金の衣は、風が無くても上へたなびき続ける
+        for (int i = 0; i < 3; i++) {
+            pose.wave[i] = (2.2 + 0.8 * i) * wag(turn, 0.5 + i * 0.9);
+            pose.veer[i] = (1.8 + 0.7 * i) * wag(turn, 1.2 + i * 0.7);
+        }
+        // 前の1対だけが、宙の糸を探る
+        for (int i = 0; i < 2; i++) {
             double phase = i * 1.9;
-            double rate = i % 2 == 0 ? 1 : 2;
-            pose.tips[i] = PilgrimPose.v(reach[i] * 0.6 * (Math.sin(turn * rate + phase) - Math.sin(phase)),
-                    reach[i] * (Math.sin(turn + phase * 0.7) - Math.sin(phase * 0.7)),
-                    reach[i] * 0.8 * (Math.cos(turn * rate + phase) - Math.cos(phase)));
+            pose.tips[i] = PilgrimPose.v(2.0 * wag(turn, phase), 2.8 * wag(turn, phase * 0.7 + 0.4),
+                    2.4 * wag(turn * 2, phase));
         }
         return pose;
     }
@@ -143,31 +154,47 @@ public final class WeaverDefinition {
         return PilgrimPose.record(rig(), "待機", IDLE_TICKS, true, tick -> standing(tick).solve());
     }
 
-    /** 糸の上を渡る。上の4本で糸を手繰り、旗布が後ろへ流れる。 */
+    /** 蜘蛛の脚で歩く。本人の両足は床から離れ、そろえて引きずられる。 */
     static Animation glide() {
-        return PilgrimPose.record(rig(), "移動", GLIDE_TICKS, true, tick -> gliding(tick).solve());
+        return PilgrimPose.record(rig(), "移動", WALK_TICKS, true, tick -> walking(tick).solve());
     }
 
-    private static WeaverPose gliding(int tick) {
-        double turn = 2 * Math.PI * tick / GLIDE_TICKS;
+    private static WeaverPose walking(int tick) {
+        double turn = 2 * Math.PI * tick / WALK_TICKS;
         WeaverPose pose = standing(0);
-        pose.lean = 11;
-        pose.nod -= 7;
-        pose.rise = 0.9 * Math.sin(2 * turn);
-        pose.twist = 2.5 * Math.sin(turn);
-        for (int i = 0; i < 3; i++) {
-            pose.swing[i] = -21 + 3.0 * Math.sin(2 * turn - 0.8 - i * 0.6);
-            pose.drift[i] = 2.5 * Math.sin(turn - 0.9 - i * 0.4);
+        pose.rise = 3.2 + 0.35 * Math.sin(2 * turn);
+        pose.lean = 7;
+        pose.nod -= 5;
+        pose.twist = 1.6 * Math.sin(turn);
+        pose.roll = 0.9 * Math.sin(turn + 0.5);
+        pose.gown = -9 + 1.0 * Math.sin(2 * turn - 0.6);
+        pose.knee[0] = 14 + 1.5 * Math.sin(turn - 0.6);
+        pose.knee[1] = 20 + 1.5 * Math.sin(turn + 1.6);
+        for (int i = 0; i < 2; i++) {
+            pose.swing[i] = -15 + 2.0 * Math.sin(2 * turn - 1.0 - i * 0.6);
+            pose.drift[i] = 1.6 * Math.sin(turn - 0.9 - i * 0.5);
         }
-        // 糸を掴んで引き、放して前へ送る。左右と上下で半分ずつずらす
-        double[] phases = {0, 0.5, 0.75, 0.5, 0, 0.25};
-        for (int i = 0; i < 6; i++) {
-            double t = ((double) tick / GLIDE_TICKS + phases[i]) % 1;
-            double pull = t < 0.6 ? t / 0.6 : 1 - (t - 0.6) / 0.4;
-            double lift = t < 0.6 ? 0 : Math.sin(Math.PI * (t - 0.6) / 0.4);
-            double size = i == 1 || i == 4 ? 0.45 : 1;
-            double side = WeaverPose.LIMBS[i].tip().x() > 0 ? 1 : -1;
-            pose.tips[i] = PilgrimPose.v(-side * 3 * size, (5 + 7 * lift) * size, (9 - 15 * pull) * size);
+        for (int i = 0; i < 3; i++) {
+            pose.wave[i] = -12 - 2 * i + 2.4 * Math.sin(turn - 0.8 - i * 0.7);
+            pose.veer[i] = 2.0 * Math.sin(turn - 1.1 - i * 0.9);
+        }
+        double step = MOVE_SPEED * 16 / 20;
+        double[] phases = {0.25, 0.75, 0, 0.5, 0.5, 0, 0, 0.5};
+        for (int i = 0; i < WeaverPose.LIMBS.length; i++) {
+            double at = (tick + phases[i] * WALK_TICKS) % WALK_TICKS;
+            double reach = step * GRIP_TICKS / 2;
+            double z;
+            double lift = 0;
+            if (at < GRIP_TICKS) {
+                z = reach - step * at;
+            } else {
+                double t = (at - GRIP_TICKS) / (WALK_TICKS - GRIP_TICKS);
+                z = -reach + 2 * reach * (t * t * (3 - 2 * t));
+                lift = 7 * Math.sin(Math.PI * t);
+            }
+            pose.tips[i] = WeaverPose.LIMBS[i].raised()
+                    ? PilgrimPose.v(0, 3 * Math.sin(turn + i * 2), 4 * Math.sin(turn + i * 2.4))
+                    : PilgrimPose.v(0, lift, z);
         }
         return pose;
     }

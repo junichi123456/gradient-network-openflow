@@ -109,14 +109,14 @@ final class Sculpture {
         GLANCE,
         /** 黒髪。先へ行くほど赤く焼ける。 */
         TRESS,
-        /** 背の腕の、黒く硬い殻。 */
+        /** 蜘蛛の胴と脚の、黒く硬い殻。 */
         CHITIN,
-        /** 針と鋏の鋼。 */
-        NEEDLE,
+        /** 艶のある黒い靴。 */
+        LACQUER,
         /** 金の糸と金具。 */
         THREAD,
-        /** 織機の枠だった金の輪。虫食いの穴が開く。 */
-        LOOM,
+        /** 上へたなびく、織りかけの金の衣。布の上の位置の番号は、端までの距離を指す。 */
+        GAUZE,
         /** 黒い宮廷装束。 */
         COURT,
         /** 装束の赤い裏地。 */
@@ -130,9 +130,7 @@ final class Sculpture {
         /** 珠。 */
         PEARL,
         /** 冠に挿した赤い花。 */
-        PETAL,
-        /** 腕の付け根の、歯車と綜絖。 */
-        IRON;
+        PETAL;
 
         boolean glows() {
             return this == EYE || this == EDGE || this == GHOST || this == GHOST_EDGE

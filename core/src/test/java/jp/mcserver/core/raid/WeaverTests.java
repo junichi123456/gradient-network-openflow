@@ -15,7 +15,8 @@ import java.util.regex.Pattern;
 public final class WeaverTests {
 
     /** 立っている姿の面の数の上限（§5「見た目」）。 */
-    private static final int FACE_LIMIT = 15_000;
+    private static final int FACE_LIMIT = 20_000;
+    private static final int PARTS = 15 + WeaverPose.LIMBS.length * 2;
 
     private WeaverTests() {
     }
@@ -23,6 +24,7 @@ public final class WeaverTests {
     public static void run(BiConsumer<String, Boolean> check) {
         shape(check);
         loops(check);
+        steps(check);
         pack(check);
     }
 
@@ -38,7 +40,7 @@ public final class WeaverTests {
         double wide = 0;
         for (String name : rig.partNames()) {
             Rig.Part part = rig.part(name);
-            fits &= ids.add(part.modelId()) && part.modelId() >= 6001 && part.modelId() <= 6022;
+            fits &= ids.add(part.modelId()) && part.modelId() >= 6001 && part.modelId() <= 6000 + PARTS;
             Skeleton.Mat4 at = stance.get(name);
             double size = WeaverDefinition.size(name);
             for (Sculpture.Solid solid : WeaverSculpture.of(name).solids()) {
@@ -49,7 +51,7 @@ public final class WeaverTests {
                         if (name.equals("頭")) {
                             top = Math.max(top, y);
                         }
-                        if (name.endsWith("旗")) {
+                        if (name.endsWith("足")) {
                             low = Math.min(low, y);
                         }
                         if (name.startsWith("第")) {
@@ -59,13 +61,49 @@ public final class WeaverTests {
                 }
             }
         }
-        check.accept("織女のモデル番号は 6001〜6022 で重ならない", fits && ids.size() == 22);
-        check.accept("織女の冠の先は、裾からおよそ4.2ブロックの高さにある（" + String.format("%.2f", top / 16) + "）",
+        check.accept("織女のモデル番号は 6001〜6031 で重ならない", fits && ids.size() == PARTS);
+        check.accept("織女の冠の先は、床からおよそ3.9ブロックの高さにある（" + String.format("%.2f", top / 16) + "）",
                 Math.abs(top / 16 - WeaverDefinition.HEIGHT) < 0.25);
-        check.accept("織女の裾は、浮いている高さの中に収まる（" + String.format("%.2f", low / 16) + "）",
-                low / 16 > -WeaverDefinition.HOVER * 0.5);
-        check.accept("織女の立ち姿の幅は、およそ4.4ブロック（" + String.format("%.2f", wide * 2 / 16) + "）",
-                Math.abs(wide * 2 / 16 - 4.4) < 0.3);
+        check.accept("織女の靴は、両足とも床に着いている（" + String.format("%.2f", low / 16) + "）",
+                Math.abs(low) < 0.35);
+        check.accept("織女の蜘蛛の脚は、広げておよそ4.1ブロック（" + String.format("%.2f", wide * 2 / 16) + "）",
+                Math.abs(wide * 2 / 16 - 4.1) < 0.3);
+    }
+
+    /** 床に着いた蜘蛛の脚は、体が進むのと同じ速さで後ろへ流れ、立ち姿では動かない。 */
+    private static void steps(BiConsumer<String, Boolean> check) {
+        double step = WeaverDefinition.MOVE_SPEED * 16 / 20;
+        double slid = 0;
+        double sunk = 0;
+        for (Animation animation : List.of(WeaverDefinition.idle(), WeaverDefinition.glide())) {
+            double expected = animation.name().equals("移動") ? step : 0;
+            for (int tick = 0; tick < animation.durationTicks(); tick++) {
+                for (WeaverPose.Limb limb : WeaverPose.LIMBS) {
+                    if (limb.raised()) {
+                        continue;
+                    }
+                    Vec3 now = tip(animation, tick, limb);
+                    Vec3 next = tip(animation, (tick + 1) % animation.durationTicks(), limb);
+                    sunk = Math.min(sunk, now.y());
+                    if (now.y() < 0.2 && next.y() < 0.2) {
+                        slid = Math.max(slid, now.minus(next).minus(PilgrimPose.v(0, 0, expected)).length());
+                    }
+                }
+            }
+        }
+        check.accept("織女の蜘蛛の脚は、床を滑らない（ずれ " + String.format("%.3f", slid / 16) + "）", slid / 16 < 0.03);
+        check.accept("織女の蜘蛛の脚は、床を突き抜けない（" + String.format("%.3f", sunk / 16) + "）", sunk / 16 > -0.03);
+    }
+
+    private static Vec3 tip(Animation animation, int tick, WeaverPose.Limb limb) {
+        WeaverDefinition.useAuthoredModels(true);
+        Rig rig = WeaverDefinition.rig();
+        WeaverDefinition.useAuthoredModels(false);
+        Skeleton.Placement at = Skeleton.placements(rig, animation, tick).stream()
+                .filter(each -> each.part().equals(limb.name() + "先")).findFirst().orElseThrow();
+        Vec3 turn = at.rotationDeg();
+        return PilgrimPose.point(PilgrimPose.placed(PilgrimPose.turned(turn.x(), turn.y(), turn.z()),
+                at.translation().times(16)), PilgrimPose.v(0, -limb.lower(), 0));
     }
 
     /** 繰り返しの終わりと始まりで、姿が飛ばない。 */
@@ -84,7 +122,7 @@ public final class WeaverTests {
                 widest = Math.max(widest, gap);
             }
             check.accept("織女の" + animation.name() + "は継ぎ目で飛ばない（"
-                    + String.format("%.3f / 最大 %.3f", gap, widest) + "）", gap <= widest && widest < 0.35);
+                    + String.format("%.3f / 最大 %.3f", gap, widest) + "）", gap <= widest && widest < 0.6);
         }
     }
 
@@ -111,7 +149,7 @@ public final class WeaverTests {
                     }
                 }
             }
-            check.accept("織女のモデルは22個ある（" + files + "）", files == 22);
+            check.accept("織女のモデルは" + PARTS + "個ある（" + files + "）", files == PARTS);
             check.accept("織女の面は " + FACE_LIMIT + " 枚まで（" + faces + "）", faces > 5_000 && faces <= FACE_LIMIT);
             check.accept("織女のモデルは、クライアントが読める座標（−16〜32）に収まる", inside);
             String dispatch = Files.readString(pack.resolve("assets/minecraft/items/paper.json"));

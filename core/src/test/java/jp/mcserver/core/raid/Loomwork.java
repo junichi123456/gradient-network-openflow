@@ -11,7 +11,7 @@ import jp.mcserver.core.raid.Sculpture.Finish;
 /**
  * 綻びの織女の素材の色（`raid_species.md` §5）。
  *
- * <p>黒と赤を主とし、金は糸と織り枠に限る。狂王の金と違い、<b>彼女の金はただの金糸なので光らせない。</b>
+ * <p>黒と赤を主とし、金は糸と背の衣に限る。狂王の金と違い、<b>彼女の金はただの金糸なので光らせない。</b>
  */
 final class Loomwork {
 
@@ -22,14 +22,13 @@ final class Loomwork {
 
     // ------------------------------------------------------------ 顔の置き場所（頭の座標）
 
-    static final double EYE_X = 1.20;
-    static final double EYE_Y = 0.10;
-    static final double EYE_HALF = 0.72;
+    static final double EYE_X = 1.28;
+    static final double EYE_Y = -0.04;
+    static final double EYE_HALF = 0.88;
 
     /** 頬の裂け目。{@code 始点 x, y, 終点 x, y, 始まりの太さ, 終わりの太さ}。 */
-    private static final double[][] RIPS = {{1.62, -0.62, 1.80, -1.05, 0.02, 0.07}, {1.80, -1.05, 1.66, -1.62, 0.07, 0.06},
-            {1.66, -1.62, 1.78, -2.25, 0.06, 0.035}, {1.78, -2.25, 1.55, -2.85, 0.035, 0.01}, {1.80, -1.05, 2.25, -1.30, 0.045, 0.01},
-            {1.66, -1.62, 1.28, -1.74, 0.04, 0.01}, {1.72, -1.95, 2.10, -2.20, 0.035, 0.01}};
+    private static final double[][] RIPS = {{1.86, -0.92, 1.96, -1.26, 0.01, 0.036}, {1.96, -1.26, 1.80, -1.62, 0.036, 0.028},
+            {1.80, -1.62, 1.88, -2.00, 0.028, 0.01}, {1.96, -1.26, 2.22, -1.42, 0.024, 0.01}};
 
     /**
      * 1画素の色（赤・緑・青・不透明度）。描かないなら null。
@@ -51,10 +50,10 @@ final class Loomwork {
             }
             case FLESH -> {
                 double k = 1 + (fine - 0.5) * 0.04 + (broad - 0.5) * 0.08;
-                double lit = Math.max(0.52, Math.min(1.20, 0.76 + 0.40 * facing + 0.30 * shine));
-                double[] c = {204 * k * lit, 200 * k * Math.pow(lit, 0.94), 220 * k * Math.pow(lit, 0.84), 255};
+                double lit = Math.max(0.52, Math.min(1.20, 0.86 + 0.24 * facing + 0.14 * shine));
+                double[] c = {210 * k * lit, 180 * k * Math.pow(lit, 0.95), 190 * k * Math.pow(lit, 0.80), 255};
                 double vein = Regalia.web(Sculpture.p(at[0], at[1] * 0.6, at[2]), 2.9);
-                blend(c, 96, 104, 146, vein < 0.05 ? 0.20 : 0);
+                blend(c, 122, 110, 158, vein < 0.05 ? 0.10 : 0);
                 return c;
             }
             case GLANCE -> {
@@ -62,11 +61,11 @@ final class Loomwork {
             }
             case TRESS -> {
                 double strand = grain(Sculpture.p(at[0] * 2.6, at[1] * 0.20, at[2] * 2.6), 2.4);
-                double k = 0.70 + (strand - 0.5) * 0.95 + 1.5 * shine + 0.35 * sheen;
-                double[] c = {38 * k + 4, 29 * k + 3, 38 * k + 5, 255};
+                double k = 0.74 + (strand - 0.5) * 0.70 + 2.0 * shine + 0.60 * sheen;
+                double[] c = {46 * k + 4, 30 * k + 3, 36 * k + 5, 255};
                 // 毛先だけが、内側から焼けたように赤い
-                double tip = Math.max(0, Math.min(1, (-2.6 - at[1]) / 5.0));
-                blend(c, 150 * k + 20, 34 * k, 20 * k, 0.78 * tip * (0.4 + 0.8 * strand));
+                double tip = Math.max(0, Math.min(1, (-1.5 - at[1]) / 7.5));
+                blend(c, 168 * k + 24, 50 * k, 26 * k, 0.52 * tip * (0.4 + 0.8 * strand));
                 return c;
             }
             case CHITIN -> {
@@ -81,11 +80,11 @@ final class Loomwork {
                 blend(c, 10, 7, 11, scar < 0.05 && cloud(19, at, 3) > 0.5 ? 0.75 : 0);
                 return c;
             }
-            case NEEDLE -> {
-                double k = 0.50 + (fine - 0.5) * 0.14 + (broad - 0.5) * 0.34 + 0.55 * facing + 1.0 * shine;
-                double[] c = {150 * k, 152 * k, 164 * k, 255};
-                blend(c, 240, 238, 244, 0.70 * edge);
-                blend(c, 96, 46, 34, 0.55 * Math.max(0, cloud(23, at, 1.7) - 0.62) / 0.38);
+            case LACQUER -> {
+                double k = 0.8 + (broad - 0.5) * 0.4;
+                double[] c = {16 * k + 60 * sheen, 11 * k + 50 * sheen, 15 * k + 58 * sheen, 255};
+                blend(c, 236, 214, 220, 0.75 * Math.pow(facing, 14));
+                blend(c, 120, 40, 44, 0.35 * edge);
                 return c;
             }
             case THREAD -> {
@@ -95,19 +94,19 @@ final class Loomwork {
                 blend(c, 74, 46, 24, 0.45 * Math.max(0, 0.44 - broad) / 0.44);
                 return c;
             }
-            case LOOM -> {
-                return loom(at, normal, fine, broad, facing, shine, edge);
+            case GAUZE -> {
+                return gauze(cloth, facing, shine);
             }
             case COURT -> {
                 double hollow = cloth == null ? 0 : cloth[3];
                 double weave = grain(Sculpture.p(at[0] * 1.4, at[1] * 0.4, at[2] * 1.4), 5);
                 double k = 0.90 + (weave - 0.5) * 0.18 + (broad - 0.5) * 0.24;
                 double lit = Math.max(0.12, 1.12 - 1.2 * hollow);
-                double[] c = {(19 * k + 15 * sheen + 16 * shine) * lit, (17 * k + 15 * sheen + 18 * shine) * lit,
-                        (23 * k + 21 * sheen + 26 * shine) * lit, 255};
+                double[] c = {(20 * k + 24 * sheen + 66 * shine) * lit, (16 * k + 21 * sheen + 62 * shine) * lit,
+                        (23 * k + 30 * sheen + 74 * shine) * lit, 255};
                 // 地の上に、同じ黒で織り込んだ糸の網
                 double web = Regalia.web(at, 2.1);
-                blend(c, 58 + 60 * shine, 54 + 60 * shine, 72 + 66 * shine, web < 0.075 ? 0.42 * lit : 0);
+                blend(c, 58 + 60 * shine, 54 + 60 * shine, 72 + 66 * shine, web < 0.055 ? 0.24 * lit : 0);
                 medal(c, at[0] * 0.9 + 40, at[1] * 0.9 + (at[2] > 0 ? 0 : 5), lit);
                 blend(c, 128, 28, 30, 0.45 * edge);
                 return c;
@@ -125,11 +124,11 @@ final class Loomwork {
             }
             case VIOLET -> {
                 double weave = grain(Sculpture.p(at[0] * 1.2, at[1] * 0.5, at[2] * 1.2), 5);
-                double k = 0.72 + (weave - 0.5) * 0.22 + (broad - 0.5) * 0.44 + 0.30 * sheen + 0.30 * shine;
-                double[] c = {108 * k, 50 * k, 146 * k, 255};
-                // 色の抜けた所。紋章があった正面は、糸が食い込んで読めない
-                blend(c, 118 * k, 92 * k, 124 * k, 0.45 * Math.max(0, cloud(31, at, 1.6) - 0.55) / 0.45);
-                blend(c, 172, 124, 60, 0.55 * edge);
+                double k = 1.05 + (weave - 0.5) * 0.20 + (broad - 0.5) * 0.44 + 0.30 * sheen + 0.30 * shine;
+                double[] c = {146 * k, 72 * k, 84 * k, 255};
+                // 色の抜けた所
+                blend(c, 214 * k, 138 * k, 124 * k, 0.70 * Math.max(0, cloud(31, at, 1.6) - 0.55) / 0.45);
+                blend(c, 150, 84, 74, 0.45 * edge);
                 return c;
             }
             case RUBY -> {
@@ -144,13 +143,6 @@ final class Loomwork {
                 double k = 0.55 + 0.55 * cloud(37, at, 0.7) + 0.5 * shine + 0.35 * facing;
                 double[] c = {168 * k, 18 * k, 22 * k, 255};
                 blend(c, 240, 96, 72, 0.45 * edge);
-                return c;
-            }
-            case IRON -> {
-                double k = 0.62 + (fine - 0.5) * 0.22 + (broad - 0.5) * 0.55 + 0.9 * shine;
-                double[] c = {58 * k, 50 * k, 52 * k, 255};
-                blend(c, 158, 118, 66, 0.60 * edge);
-                blend(c, 104, 50, 30, 0.45 * Math.max(0, cloud(41, at, 1.4) - 0.58) / 0.42);
                 return c;
             }
             default -> throw new IllegalStateException("未知の素材: " + finish);
@@ -180,7 +172,7 @@ final class Loomwork {
         double size = 5.2;
         double row = Math.floor(y / size);
         double column = Math.floor(x / size + (row % 2) * 0.5);
-        if (hash(43, column, row, 0) < 0.62) {
+        if (hash(43, column, row, 0) < 0.84) {
             return;
         }
         double u = (x / size + (row % 2) * 0.5 - column - 0.5) * size;
@@ -301,36 +293,40 @@ final class Loomwork {
         return Math.max(ring, on ? 1 : 0);
     }
 
-    // ------------------------------------------------------------ 織り枠
+    // ------------------------------------------------------------ 金の衣
 
-    /** 輪の穴。{@code 角（度）, 中心からの距離, 半径}。 */
-    private static final double[][] HOLES = {{-118, 20.4, 0.66}, {-96, 19.7, 1.02}, {-71, 19.2, 0.72}, {-63, 20.3, 0.50},
-            {-38, 18.4, 1.20}, {-20, 19.6, 0.66}, {4, 18.0, 0.96}, {22, 19.4, 1.32}, {41, 18.2, 0.66}, {58, 19.6, 0.96},
-            {79, 19.7, 1.20}, {97, 20.1, 0.72}, {112, 20.4, 0.90}};
-
-    private static double[] loom(double[] at, double[] normal, double fine, double broad, double facing, double shine,
-                                 double edge) {
-        double r = Math.hypot(at[0], at[1]);
-        double turn = Math.toDegrees(Math.atan2(at[0], -at[1]));
-        double rim = 9;
-        for (double[] hole : HOLES) {
-            double a = Math.toRadians(turn - hole[0]);
-            double gap = Math.hypot(a * r, r - hole[1]) - hole[2] * (1 + 0.14 * Math.sin(3 * Math.atan2(a * r, r - hole[1])));
-            rim = Math.min(rim, gap);
+    /** 織りかけの金の衣。根元は琥珀色で、先へ行くほど淡い。端は裂け、虫食いの穴が開く。 */
+    private static double[] gauze(double[] cloth, double facing, double shine) {
+        double margin = cloth[0];
+        double s = cloth[1];
+        double h = cloth[2];
+        double far = cloth[3];
+        double middleOf = Math.round(s / 30) * 30;
+        double half = margin + Math.abs(s - middleOf);
+        double tear = Math.min(0.42 * half, 0.06 + 0.40 * cloud(101, Sculpture.p(s * 0.4, h, 0), 0.9)
+                + 2.6 * Math.max(0, cloud(103, Sculpture.p(s * 0.2, h, 3), 2.2) - 0.58) * (0.4 + far));
+        double rim = margin - tear;
+        double cell = Math.floor(h / 6.5);
+        for (double k = cell - 1; k <= cell + 1; k++) {
+            double row = middleOf / 30;
+            if (half > 1.6 && k > 1 && hash(107, k, row, 0) < 0.72) {
+                double middle = (k + 0.25 + 0.5 * hash(109, k, row, 1)) * 6.5;
+                double across = middleOf + (hash(113, k, row, 2) - 0.5) * 1.9;
+                double size = 0.36 + 0.26 * hash(127, k, row, 3);
+                rim = Math.min(rim, Math.hypot((h - middle) * 0.55, s - across) - size);
+            }
         }
-        if (rim < 0 && Math.abs(normal[2]) > 0.3) {
+        if (rim < 0) {
             return null;
         }
-        // 木目のように、輪に沿って流れる筋
-        double flow = grain(Sculpture.p(r * 2.2 + 0.5 * Math.sin(turn * 0.12), turn * 0.05, 1), 2.6);
-        double stain = cloud(97, at, 3.0);
-        double k = 0.44 + 0.26 * flow + 0.30 * (stain - 0.4) + (fine - 0.5) * 0.10 + 0.22 * facing + 0.55 * shine + 0.40 * edge;
-        double[] c = {226 * k, 160 * k, 78 * k + 4, 255};
-        blend(c, 66, 34, 20, 0.70 * Math.max(0, 0.42 - stain) / 0.42);
-        blend(c, 60, 30, 18, rim < 0.28 ? 0.75 : 0);
-        blend(c, 246, 196, 118, rim >= 0.28 && rim < 0.44 ? 0.55 : 0);
-        double crack = Regalia.web(Sculpture.p(at[0], at[1], 0), 4.4);
-        blend(c, 44, 22, 16, crack < 0.07 && stain > 0.38 ? 0.75 : 0);
+        double fold = cloud(131, Sculpture.p(s * 1.1, h * 0.16, 0), 1.0);
+        double weave = grain(Sculpture.p(s * 1.6, h * 0.5, 1), 4);
+        double k = 0.74 + 0.34 * (fold - 0.3) + (weave - 0.5) * 0.08 + 0.30 * facing + 0.36 * shine;
+        double t = Math.min(1, far * 1.15);
+        double[] c = {(218 + 34 * t) * k, (124 + 92 * t) * k, (74 + 104 * t) * k, 255};
+        blend(c, 176 * k, 78 * k, 50 * k, 0.60 * Math.max(0, 0.46 - fold) / 0.46);
+        blend(c, 255, 238, 206, 0.60 * Math.max(0, fold - 0.62) / 0.38);
+        blend(c, 112, 48, 32, rim < 0.14 ? 0.55 : 0);
         return c;
     }
 
@@ -339,18 +335,20 @@ final class Loomwork {
     private static double[] eye(double[] at) {
         double side = Math.abs(at[0]);
         double x = side - EYE_X;
-        double y = at[1] - EYE_Y + 0.17;   // 瞳は下を向き、下まぶたへ沈む
+        double y = at[1] - EYE_Y - 0.03;   // 瞳はわずかに下を向く
         double r = Math.hypot(x, y);
-        double[] c = {168, 158, 176, 255};
-        blend(c, 120, 50, 62, Math.max(0, Math.min(1, (Math.abs(x) - 0.30) / 0.30)) * 0.70);
-        if (r < 0.30) {
-            c = new double[] {150, 60, 78, 255};
-            blend(c, 236, 160, 164, Math.max(0, 1 - Math.abs(r - 0.17) / 0.08) * 0.8);
-            if (r > 0.255) {
-                c = new double[] {52, 16, 28, 255};
-            } else if (r < 0.085) {
-                c = new double[] {30, 10, 18, 255};
+        double[] c = {222, 208, 214, 255};
+        blend(c, 176, 104, 116, Math.max(0, Math.min(1, (Math.abs(x) - 0.50) / 0.36)) * 0.60);
+        if (r < 0.43) {
+            // 上は暗く、下へ向けて明るむ赤い瞳
+            double low = Math.max(0, Math.min(1, 0.5 - y / 0.6));
+            c = new double[] {116 + 110 * low, 22 + 74 * low, 36 + 70 * low, 255};
+            if (r > 0.365) {
+                c = new double[] {54, 12, 24, 255};
+            } else if (r < 0.15) {
+                c = new double[] {26, 6, 14, 255};
             }
+            blend(c, 255, 244, 246, Math.hypot(at[0] - Math.signum(at[0]) * EYE_X + 0.14, y - 0.15) < 0.095 ? 0.95 : 0);
         }
         double k = Math.max(-1, Math.min(1, x / EYE_HALF));
         blend(c, 28, 10, 20, Math.max(0, 1 - (WeaverSculpture.lid(k, true) - at[1]) / 0.12) * 0.85);
@@ -374,37 +372,40 @@ final class Loomwork {
                 double a = Math.PI * i / 3;
                 around += WeaverSculpture.faceZ(x + Math.cos(a) * r, y + Math.sin(a) * r) / 6;
             }
-            cavity += Math.max(-0.05, Math.min(y < -0.9 && y > -1.7 && side0 < 0.6 ? 0.08 : 0.20, around - z)) * (r < 0.2 ? 1.6 : r < 0.4 ? 0.9 : 0.40);
+            cavity += Math.max(-0.05, Math.min(y < -0.8 && y > -1.5 && side0 < 0.6 ? 0.08 : 0.20, around - z)) * (r < 0.2 ? 1.6 : r < 0.4 ? 0.9 : 0.40);
         }
-        return Math.max(side0 < 0.6 && y < -0.9 && y > -1.7 ? 0.76 : 0.62, Math.min(1.16, (0.80 + 0.36 * lit) * (1 - 0.50 * cavity)));
+        return Math.max(0.86, Math.min(1.08, (0.93 + 0.15 * lit) * (1 - 0.20 * cavity)));
     }
 
-    /** 青白い顔。紅を引いた目元、赤い唇、左の頬から顎へ走る黒い綻び。口は黒い糸で縫われている。 */
+    /** 青白い顔。紅を引いた目元、赤い唇、左の頬から顎へ走る黒い綻び。口は細い糸で縫われている。 */
     private static double[] face(double[] at, double fine, double broad, double[] normal) {
         double x = at[0];
         double y = at[1];
         double side = Math.abs(x);
-        double k = 1 + (fine - 0.5) * 0.03 + (broad - 0.5) * 0.06;
-        if (at[2] < 0.3 || y < -4.6) {
+        double k = 1 + (fine - 0.5) * 0.012 + (broad - 0.5) * 0.03;
+        if (at[2] < 0.1 || y < -4.6) {
             double dim = 0.60 + 0.2 * Math.max(0, normal[1]);
             return new double[] {182 * k * dim, 182 * k * dim, 208 * k * dim, 255};
         }
-        double[] c = {216 * k, 214 * k, 234 * k, 255};
+        double[] c = {216 * k, 184 * k, 190 * k, 255};
+        // 生え際へ向けて、青みを帯びた影が落ちる
+        blend(c, 158, 150, 204, 0.60 * Math.max(0, Math.min(1, (y - 0.9) / 1.3)) + 0.40 * Math.max(0, Math.min(1, (side - 1.9) / 0.8)));
         // 目元の紅。まぶたから目尻の外へ流れる
-        blend(c, 156, 34, 56, 0.74 * bump(side - EYE_X - 0.20, 0.72, y - EYE_Y - 0.20, 0.27));
-        blend(c, 128, 24, 48, 0.72 * bump(side - EYE_X - 0.72, 0.42, y - EYE_Y - 0.16, 0.20));
-        blend(c, 150, 100, 136, 0.24 * bump(side - EYE_X, 0.78, y - EYE_Y + 0.40, 0.22));
-        blend(c, 214, 122, 142, 0.36 * bump(side - 1.70, 0.62, y + 0.90, 0.48));
-        // 唇
+        blend(c, 168, 40, 62, 0.50 * bump(side - EYE_X - 0.22, 0.74, y - EYE_Y - 0.52, 0.24));
+        blend(c, 142, 26, 50, 0.60 * bump(side - EYE_X - 0.84, 0.34, y - EYE_Y - 0.24, 0.22));
+        blend(c, 186, 104, 134, 0.24 * bump(side - EYE_X - 0.1, 0.70, y - EYE_Y + 0.46, 0.14));
+        blend(c, 214, 104, 122, 0.52 * bump(side - 1.62, 0.60, y + 0.84, 0.40));
+        blend(c, 214, 130, 142, 0.26 * bump(side, 0.24, y + 0.84, 0.22));
+        // 唇。小さく、下がふっくらしている
         double mouth = WeaverSculpture.mouth(side);
-        double lip = Math.max(0, 1 - Math.pow(side / 0.88, 2.2));
-        double bow = 0.27 - 0.07 * Math.exp(-side * side / 0.02);
+        double lip = Math.max(0, 1 - Math.pow(side / 0.62, 2.2));
+        double bow = 0.21 - 0.07 * Math.exp(-side * side / 0.016);
         boolean upper = y > mouth && y < mouth + bow * Math.pow(lip, 0.7);
-        boolean lower = y <= mouth && y > mouth - 0.31 * Math.pow(lip, 0.6);
+        boolean lower = y <= mouth && y > mouth - 0.28 * Math.pow(lip, 0.6);
         if (upper) {
-            blend(c, 158, 24, 42, 0.90);
+            blend(c, 164, 18, 40, 0.94);
         } else if (lower) {
-            blend(c, 196, 38, 54, 0.90);
+            blend(c, 206, 34, 54, 0.94);
         }
         double light = relief(x, y);
         for (int i = 0; i < 3; i++) {
@@ -413,26 +414,18 @@ final class Loomwork {
         if (lower) {
             blend(c, 255, 150, 150, 0.45 * bump(x + 0.16, 0.26, y - mouth + 0.15, 0.06));
         }
-        if (side < 0.90 && Math.abs(y - mouth) < 0.030) {
-            blend(c, 62, 8, 22, 0.88);
+        if (side < 0.60 && Math.abs(y - mouth) < 0.030) {
+            blend(c, 82, 8, 26, 0.85);
         }
-        blend(c, 92, 52, 76, 0.60 * bump(side - 0.20, 0.08, y + 1.30, 0.04));   // 鼻の穴
+        blend(c, 128, 78, 100, 0.50 * bump(side - 0.14, 0.06, y + 1.05, 0.042));   // 鼻の穴
         // まぶたの折れ目と際
         double across = (side - EYE_X) / EYE_HALF;
         if (Math.abs(across) < 1.35) {
             double in = Math.max(-1, Math.min(1, across));
-            double crease = WeaverSculpture.lid(in, true) + 0.30 + 0.06 * (1 - in * in) - Math.max(0, across - 1) * 0.2;
+            double crease = WeaverSculpture.lid(in, true) + 0.24 + 0.06 * (1 - in * in) - Math.max(0, across - 1) * 0.2;
             blend(c, 86, 18, 40, 0.70 * Math.max(0, 1 - Math.abs(y - crease) / 0.045) * (across > -0.9 ? 1 : 0));
             double under = WeaverSculpture.lid(in, false) - y;
-            blend(c, 96, 22, 44, under > -0.02 && under < 0.06 && Math.abs(across) <= 1 ? 0.75 : 0);
-        }
-        // 縫い目の穴と、引きつれた皮膚
-        for (int i = 0; i < WeaverSculpture.STITCHES; i++) {
-            for (double[] hole : WeaverSculpture.stitch(i)) {
-                double gap = Math.hypot(x - hole[0], y - hole[1]);
-                blend(c, 30, 6, 16, gap < 0.050 ? 0.88 : 0);
-                blend(c, 186, 104, 128, gap >= 0.050 && gap < 0.12 ? 0.40 : 0);
-            }
+            blend(c, 96, 22, 44, under > -0.02 && under < 0.05 && Math.abs(across) <= 1 ? 0.18 + 0.36 * Math.max(0, across) : 0);
         }
         // 左の頬の綻び。目尻の下から顎へ、縫い目がほどけるように細く裂ける
         double rip = 9;
@@ -446,6 +439,13 @@ final class Loomwork {
         }
         blend(c, 122, 78, 116, rip < 0.06 ? 0.42 : 0);
         blend(c, 26, 8, 22, rip < 0 ? 0.92 : 0);
+        // 口を縫う、細い糸。明るい色だと歯に見えるので、唇より暗い赤にする
+        for (int i = 0; i < WeaverSculpture.STITCHES; i++) {
+            double[][] hole = WeaverSculpture.stitch(i);
+            double t = Math.max(0, Math.min(1, (y - hole[1][1]) / (hole[0][1] - hole[1][1])));
+            double gap = Math.hypot(x - hole[1][0] - (hole[0][0] - hole[1][0]) * t, y - hole[1][1] - (hole[0][1] - hole[1][1]) * t);
+            blend(c, 74, 8, 24, gap < 0.034 ? 0.78 : 0);
+        }
         return c;
     }
 }
