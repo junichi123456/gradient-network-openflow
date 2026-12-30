@@ -26,10 +26,17 @@ public final class PoseDump {
         MadKingDefinition.useAuthoredModels(true);
         List<String> poses = new ArrayList<>();
         PilgrimDefinition.useAuthoredModels(true);
+        WeaverDefinition.useAuthoredModels(true);
         for (int i = 1; i + 3 < args.length; i += 4) {
             if (args[i].equals("pilgrim")) {
                 Rig rig = PilgrimDefinition.rig();
                 poses.add(json(rig, Skeleton.placements(rig, pilgrim(args[i + 2]), Integer.parseInt(args[i + 3]))));
+                continue;
+            }
+            if (args[i].equals("weaver")) {
+                Rig rig = WeaverDefinition.rig();
+                poses.add(json(rig, Skeleton.placements(rig, args[i + 2].equals("walk") ? WeaverDefinition.glide()
+                        : WeaverDefinition.idle(), Integer.parseInt(args[i + 3]))));
                 continue;
             }
             RaidSpecies boss = args[i].equals("knight")

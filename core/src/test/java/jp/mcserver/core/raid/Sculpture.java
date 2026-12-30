@@ -100,7 +100,39 @@ final class Sculpture {
         /** 泥に固まった裾。 */
         MIRE,
         /** 縄と数珠。 */
-        CORD;
+        CORD,
+        /** 織女の顔。青白い肌・紅を引いた目元・縫われた口。ここから下は織女の素材である（{@link Loomwork}）。 */
+        MASK,
+        /** 織女の首と手。 */
+        FLESH,
+        /** 伏せた目。 */
+        GLANCE,
+        /** 黒髪。先へ行くほど赤く焼ける。 */
+        TRESS,
+        /** 背の腕の、黒く硬い殻。 */
+        CHITIN,
+        /** 針と鋏の鋼。 */
+        NEEDLE,
+        /** 金の糸と金具。 */
+        THREAD,
+        /** 織機の枠だった金の輪。虫食いの穴が開く。 */
+        LOOM,
+        /** 黒い宮廷装束。 */
+        COURT,
+        /** 装束の赤い裏地。 */
+        CRIMSON,
+        /** 三つの国の旗。布の上の位置の番号が、0 で赤、1 で白、2 で黒の国を指す。 */
+        STANDARD,
+        /** 冠の紫の布。 */
+        VIOLET,
+        /** 赤い石。 */
+        RUBY,
+        /** 珠。 */
+        PEARL,
+        /** 冠に挿した赤い花。 */
+        PETAL,
+        /** 腕の付け根の、歯車と綜絖。 */
+        IRON;
 
         boolean glows() {
             return this == EYE || this == EDGE || this == GHOST || this == GHOST_EDGE

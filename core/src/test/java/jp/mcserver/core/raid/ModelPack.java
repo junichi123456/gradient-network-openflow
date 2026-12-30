@@ -69,6 +69,12 @@ public final class ModelPack {
             Files.writeString(items.resolve("paper.json"), dispatch(only), StandardCharsets.UTF_8);
             return;
         }
+        if (args.length > 1 && args[1].equals(WeaverDefinition.ID)) {
+            Map<Integer, String> only = new TreeMap<>();
+            weaver(root, only);
+            Files.writeString(items.resolve("paper.json"), dispatch(only), StandardCharsets.UTF_8);
+            return;
+        }
         List<Species> roster = List.of(
                 new Species("knight", KnightDefinition.boss(), knightNames(),
                         (part, form) -> KnightSculpture.of(part, form == 1),
@@ -91,6 +97,7 @@ public final class ModelPack {
         props(root, dispatch);
         pilgrim(root, dispatch);
         shades(root, dispatch);
+        weaver(root, dispatch);
 
         Files.writeString(items.resolve("paper.json"), dispatch(dispatch),
                 StandardCharsets.UTF_8);
@@ -204,6 +211,33 @@ public final class ModelPack {
                     part.appearance().modelScale() / PilgrimDefinition.size(at.part()),
                     at.rotationDeg(), PilgrimSculpture.density(at.part()));
             dispatch.put(part.modelId(), PilgrimDefinition.ID + "/" + file);
+        }
+        baker.write(root.resolve("assets/minecraft/textures"));
+    }
+
+    /** 綻びの織女。見た目だけを先に作るため、骨格から直接書き出す。 */
+    private static void weaver(Path root, Map<Integer, String> dispatch) throws IOException {
+        WeaverDefinition.useAuthoredModels(true);
+        Map<String, String> names = new java.util.HashMap<>(Map.of("胴", "torso", "頭", "head", "織り枠", "frame",
+                "右腕", "arm_right", "右前腕", "forearm_right", "左腕", "arm_left", "左前腕", "forearm_left",
+                "黒旗", "banner_black", "赤旗", "banner_red", "白旗", "banner_white"));
+        String[] tools = {"spear_needle", "pin", "sewing_needle", "shears", "spool", "probe"};
+        for (int i = 0; i < tools.length; i++) {
+            String limb = WeaverPose.LIMBS[i].name();
+            names.put(limb, "limb" + (i + 1));
+            names.put(limb + "先", "limb" + (i + 1) + "_" + tools[i]);
+        }
+        Path models = root.resolve("assets/minecraft/models/" + WeaverDefinition.ID);
+        SculptureBaker baker = new SculptureBaker("item/" + WeaverDefinition.ID + "/sculpt");
+        Rig rig = WeaverDefinition.rig();
+        for (Skeleton.Placement at : Skeleton.placements(rig, WeaverDefinition.idle(), 0)) {
+            Rig.Part part = rig.part(at.part());
+            String file = names.get(at.part());
+            baker.add(models.resolve(file + ".json"), at.part() + " / ID " + part.modelId(),
+                    WeaverSculpture.of(at.part()),
+                    part.appearance().modelScale() / WeaverDefinition.size(at.part()),
+                    at.rotationDeg(), WeaverSculpture.density(at.part()));
+            dispatch.put(part.modelId(), WeaverDefinition.ID + "/" + file);
         }
         baker.write(root.resolve("assets/minecraft/textures"));
     }

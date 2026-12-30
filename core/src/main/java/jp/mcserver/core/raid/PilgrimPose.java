@@ -189,10 +189,16 @@ final class PilgrimPose {
     /** 1tickごとの姿勢を、骨格の基準からの差として並べる。 */
     static Animation bake(Rig rig, String name, int duration, boolean loop,
                           IntFunction<PilgrimPose> pose) {
+        return record(rig, name, duration, loop, tick -> pose.apply(tick).solve());
+    }
+
+    /** @param pose tick から、部位ごとの姿勢（世界座標、単位）を引く */
+    static Animation record(Rig rig, String name, int duration, boolean loop,
+                            IntFunction<Map<String, Skeleton.Mat4>> pose) {
         Map<String, List<Animation.Keyframe>> tracks = new LinkedHashMap<>();
         Map<String, Vec3> before = new LinkedHashMap<>();
         for (int tick = 0; tick <= duration; tick++) {
-            Map<String, Skeleton.Mat4> world = pose.apply(loop ? tick % duration : tick).solve();
+            Map<String, Skeleton.Mat4> world = pose.apply(loop ? tick % duration : tick);
             for (String part : rig.partNames()) {
                 Rig.Part declared = rig.part(part);
                 Transform local = local(declared.parent(), part, world);
@@ -218,7 +224,7 @@ final class PilgrimPose {
 
     // ------------------------------------------------------------ 計算
 
-    private static Skeleton.Mat4 turned(double pitch, double yaw, double roll) {
+    static Skeleton.Mat4 turned(double pitch, double yaw, double roll) {
         return new Skeleton.Mat4().rotateXYZ(Math.toRadians(pitch), Math.toRadians(yaw),
                 Math.toRadians(roll));
     }
@@ -233,7 +239,7 @@ final class PilgrimPose {
         return Skeleton.Mat4.of(columns[0], columns[1], columns[2], Vec3.ZERO);
     }
 
-    private static Skeleton.Mat4 placed(Skeleton.Mat4 rotation, Vec3 position) {
+    static Skeleton.Mat4 placed(Skeleton.Mat4 rotation, Vec3 position) {
         return Skeleton.Mat4.of(rotation.axis(0), rotation.axis(1), rotation.axis(2), position);
     }
 

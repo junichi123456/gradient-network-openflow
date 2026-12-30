@@ -181,7 +181,7 @@ final class Vestment {
     }
 
     /** 向きを変えた濃淡を3枚重ねて、格子の目を消したもの。 */
-    private static double silk(long seed, double x, double y) {
+    static double silk(long seed, double x, double y) {
         double sum = 0;
         for (int i = 0; i < 3; i++) {
             double a = i * 1.05 + 0.3;
@@ -192,7 +192,7 @@ final class Vestment {
     }
 
     /** 0.5 の線の上で 1 になる、尾根のような値。 */
-    private static double ridge(double value) {
+    static double ridge(double value) {
         return Math.max(0, 1 - Math.abs(value - 0.5) * 2.6);
     }
 

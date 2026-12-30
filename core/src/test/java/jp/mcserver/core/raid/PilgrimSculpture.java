@@ -84,12 +84,12 @@ final class PilgrimSculpture {
     // ------------------------------------------------------------------ 布
 
     /** 襞の形。丸く膨らんだ山と、細く折れた谷。谷で 0、山で 1。 */
-    private static double pleat(double angle) {
+    static double pleat(double angle) {
         return Math.pow(Math.abs(Math.sin(angle)), 0.72);
     }
 
     /** 布1枚。表の点と、襞の深さ・布の上の位置を持つ。 */
-    private static final class Cloth {
+    static final class Cloth {
         final double[][][] grid;
         final double[][][] at;
         final int rows;
@@ -244,7 +244,7 @@ final class PilgrimSculpture {
             {3.4, 17.6, 12.2, 16.4}, {0.6, 19.0, 13.2, 18.4}};
     private static final double[] COAT_AT = {0, 0.035, 0.08, 0.14, 0.25, 0.40, 0.60, 0.80, 1.0, 1.075};
 
-    private static double along(double[] at, double d, java.util.function.IntToDoubleFunction value) {
+    static double along(double[] at, double d, java.util.function.IntToDoubleFunction value) {
         int i = 0;
         while (i < at.length - 2 && d > at[i + 1]) {
             i++;
@@ -472,7 +472,7 @@ final class PilgrimSculpture {
             {5.0, 27.5, 2.6}, {5.2, 25.5, 0}, {5.0, 28.0, -2.8}, {4.7, 33.0, -3.0}, {4.1, 37.6, -2.2}};
 
     /** 閉じた輪を滑らかに繋ぎ、{@code count} 点に割る。最初の点から始まる。 */
-    private static double[][] ring(double[][] points, int count, double mirror) {
+    static double[][] ring(double[][] points, int count, double mirror) {
         int n = points.length;
         int fine = 24;
         double[][] dense = new double[n * fine + 1][];
@@ -565,7 +565,7 @@ final class PilgrimSculpture {
         cloth.shell(s, ROBE, JADE, 0.20, true);
     }
 
-    private static double outwardness(double[][][] grid) {
+    static double outwardness(double[][][] grid) {
         double sum = 0;
         int n = grid[0].length;
         int v = grid.length / 2;
@@ -1036,22 +1036,24 @@ final class PilgrimSculpture {
         s.tube(SILK, 9, new double[] {0.70, 0.96, 0.88}, p(0, -4.55, 0), p(0, -4.8, 0), p(0, -5.2, 0));
         s.cone(GILT, 10, p(0, -5.15, 0), 0.80, p(0, -5.42, 0), 0.78);
         // 杖を握るときは、親指が杖の上の端（奥）を向く
-        s.at(0, 0, 0, 0, grip ? 180 : 0, 0, () -> hand(s, grip));
+        s.at(0, 0, 0, 0, grip ? 180 : 0, 0, () -> hand(s, grip, PALE, SILK, null));
     }
 
     /**
      * 右手。指先が -Y、親指が +Z、手のひらが +X を向く。
      *
      * <p>手首から4本の中手骨を扇に広げ、その先に節ごとに折れる指を継ぐ。甲には骨の筋が出る。
+     *
+     * @param pose 指ごとの節の曲がり（度）。null なら握るか垂らすかの決まった形
      */
-    private static void hand(Sculpture s, boolean grip) {
+    static void hand(Sculpture s, boolean grip, Finish skin, Finish nail, double[][] pose) {
         // 手首。横に広く、前後に薄い
-        s.scaled(0.74, 1, 1, () -> s.tube(PALE, 10, new double[] {0.66, 0.62, 0.70}, p(0, -5.1, 0),
+        s.scaled(0.74, 1, 1, () -> s.tube(skin, 10, new double[] {0.66, 0.62, 0.70}, p(0, -5.1, 0),
                 p(0, -5.8, 0), p(grip ? -0.16 : 0, -6.3, 0)));
         double[] spread = {0.86, 0.29, -0.28, -0.82};
         double[] thick = {0.31, 0.32, 0.30, 0.26};
         double[][] bones = {{1.25, 0.86, 0.72}, {1.38, 0.96, 0.76}, {1.28, 0.90, 0.74}, {1.02, 0.68, 0.64}};
-        double[][] curl = grip
+        double[][] curl = pose != null ? pose : grip
                 ? new double[][] {{50, 118, 176}, {54, 122, 182}, {57, 126, 186}, {62, 134, 192}}
                 : new double[][] {{4, 20, 32}, {9, 30, 46}, {14, 38, 56}, {20, 46, 66}};
         double[] reach = grip ? new double[] {-8.36, -8.42, -8.36, -8.20} : new double[] {-8.66, -8.84, -8.68, -8.36};
@@ -1067,7 +1069,7 @@ final class PilgrimSculpture {
             double z0 = spread[i] * 0.62;
             double z1 = spread[i + 1] * 0.62;
             double wrist = grip ? -0.14 : 0;
-            s.hull(PALE, p(wrist - 0.20, -6.15, z0), p(wrist - 0.20, -6.15, z1), p(wrist + 0.34, -6.15, z0),
+            s.hull(skin, p(wrist - 0.20, -6.15, z0), p(wrist - 0.20, -6.15, z1), p(wrist + 0.34, -6.15, z0),
                     p(wrist + 0.34, -6.15, z1), p(a[0] - 0.16, a[1], a[2]), p(b[0] - 0.16, b[1], b[2]),
                     p(a[0] + 0.32, a[1] - 0.05, a[2]), p(b[0] + 0.32, b[1] - 0.05, b[2]));
         }
@@ -1076,18 +1078,18 @@ final class PilgrimSculpture {
             double r = thick[i];
             double wrist = grip ? -0.20 : -0.08;
             // 甲の筋と、付け根の関節
-            s.tube(PALE, 6, new double[] {0.20, r * 0.80, r * 0.90, r * 0.92}, p(wrist, -6.0, spread[i] * 0.52),
+            s.tube(skin, 6, new double[] {0.20, r * 0.80, r * 0.90, r * 0.92}, p(wrist, -6.0, spread[i] * 0.52),
                     p(wrist * 0.6 + k[0] * 0.4, -6.75, spread[i] * 0.72), p(wrist * 0.2 + k[0] * 0.8, -7.7, spread[i] * 0.92), k);
-            finger(s, k, bones[i], curl[i], r, (i - 1.4) * (grip ? 0.5 : 4.2));
+            finger(s, skin, nail, k, bones[i], curl[i], r, (i - 1.4) * (grip ? 0.5 : 4.2));
         }
         // 親指とその付け根の膨らみ
         double[][] thumb = grip
                 ? new double[][] {p(-0.24, -6.15, 0.46), p(-0.34, -6.95, 1.16), p(0.52, -7.28, 1.52), p(1.02, -8.10, 1.42)}
                 : new double[][] {p(0.10, -6.25, 0.48), p(0.36, -7.18, 1.24), p(0.56, -8.02, 1.56), p(0.76, -8.72, 1.60)};
-        s.tube(PALE, 7, new double[] {0.42, 0.40}, thumb[0], thumb[1]);
-        digit(s, 0.33, thumb[1], thumb[2], thumb[3]);
+        s.tube(skin, 7, new double[] {0.42, 0.40}, thumb[0], thumb[1]);
+        digit(s, skin, nail, 0.33, thumb[1], thumb[2], thumb[3]);
         if (!grip) {
-            s.scaled(0.8, 1, 1, () -> s.tube(PALE, 7, new double[] {0.30, 0.50, 0.44, 0.16}, p(0.16, -6.2, 0.32),
+            s.scaled(0.8, 1, 1, () -> s.tube(skin, 7, new double[] {0.30, 0.50, 0.44, 0.16}, p(0.16, -6.2, 0.32),
                     p(0.32, -6.8, 0.56), p(0.38, -7.5, 0.72), p(0.30, -8.2, 0.70)));
         }
     }
@@ -1097,7 +1099,8 @@ final class PilgrimSculpture {
      *
      * @param curl 節ごとの曲がり（度）。まっすぐ伸びて 0、手のひらへ折れるほど大きい
      */
-    private static void finger(Sculpture s, double[] knuckle, double[] bones, double[] curl, double r, double fan) {
+    private static void finger(Sculpture s, Finish skin, Finish nail, double[] knuckle, double[] bones,
+                               double[] curl, double r, double fan) {
         double[][] joints = new double[4][];
         joints[0] = knuckle;
         for (int i = 0; i < 3; i++) {
@@ -1105,11 +1108,11 @@ final class PilgrimSculpture {
             joints[i + 1] = p(joints[i][0] + Math.sin(a) * bones[i], joints[i][1] - Math.cos(a) * bones[i],
                     joints[i][2] - Math.sin(Math.toRadians(fan)) * bones[i]);
         }
-        digit(s, r, joints);
+        digit(s, skin, nail, r, joints);
     }
 
     /** 節の並びに沿う指。関節が膨らみ、節の途中は細い。先に黒く塗った爪が付く。 */
-    private static void digit(Sculpture s, double r, double[]... joints) {
+    private static void digit(Sculpture s, Finish skin, Finish tint, double r, double[]... joints) {
         int n = joints.length - 1;
         double[][] path = new double[n * 2 + 2][];
         double[] radii = new double[path.length];
@@ -1125,7 +1128,7 @@ final class PilgrimSculpture {
         radii[n * 2] = r * 0.66;
         path[n * 2 + 1] = mix(joints[n - 1], tip, 1.0 + 0.16 / Sculpture.distance(joints[n - 1], tip));
         radii[n * 2 + 1] = r * 0.30;
-        s.tube(PALE, 7, radii, path);
+        s.tube(skin, 7, radii, path);
         // 爪は、指の折れる外側に付く
         double[] along = Sculpture.normalize(Sculpture.subtract(tip, joints[n - 1]));
         double[] before = Sculpture.normalize(Sculpture.subtract(joints[n - 1], joints[n - 2]));
@@ -1143,10 +1146,10 @@ final class PilgrimSculpture {
                         + up[k] * r * (y == 0 ? 0.40 : t < 0 ? 0.90 : 0.72);
             }
         }
-        s.hull(SILK, nail);
+        s.hull(tint, nail);
     }
 
-    private static double[] mix(double[] a, double[] b, double t) {
+    static double[] mix(double[] a, double[] b, double t) {
         return p(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
     }
 

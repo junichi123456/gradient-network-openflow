@@ -726,8 +726,11 @@ final class SculptureBaker {
                 boolean vested = finish.ordinal() >= Sculpture.Finish.ROBE.ordinal();
                 double[] bent = Sculpture.apply(panel.world,
                         vested ? panel.evenNormalAt(q) : panel.normalAt(q));
-                boolean dead = finish.ordinal() >= Sculpture.Finish.VISAGE.ordinal();
-                double[] color = dead ? Mourning.color(finish, part.shape().drawnAt(panel.space(q)), bent,
+                boolean woven = finish.ordinal() >= Sculpture.Finish.MASK.ordinal();
+                boolean dead = !woven && finish.ordinal() >= Sculpture.Finish.VISAGE.ordinal();
+                double[] color = woven ? Loomwork.color(finish, part.shape().drawnAt(panel.space(q)), bent,
+                        panel.edge(q, 0.13), panel.clothAt(q))
+                        : dead ? Mourning.color(finish, part.shape().drawnAt(panel.space(q)), bent,
                         panel.edge(q, 0.13), panel.clothAt(q), part.shape().dye())
                         : vested ? Vestment.color(finish, part.shape().drawnAt(panel.space(q)),
                         bent, panel.edge(q, 0.13), panel.clothAt(q))
