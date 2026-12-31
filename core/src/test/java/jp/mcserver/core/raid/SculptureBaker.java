@@ -69,17 +69,8 @@ final class SculptureBaker {
     /** @param density 1単位あたりの画素数。顔のように近くで見る部位は細かくする */
     void add(Path file, String comment, Sculpture sculpture, double scale, Vec3 rotation,
              int density) {
-        List<Panel> panels = new ArrayList<>();
-        double[] world = Sculpture.compose(0, 0, 0, rotation.x(), rotation.y(), rotation.z());
-        List<Sculpture.Solid> solids = sculpture.solids();
-        for (Sculpture.Solid solid : solids) {
-            for (Sculpture.Face face : solid.faces()) {
-                if (!solid.buried(face) && !hidden(face, solid, solids)) {
-                    panels.add(new Panel(face, solid, world, density));
-                }
-            }
-        }
-        parts.add(new Part(file, comment, sculpture, solids, panels, scale));
+        parts.add(new Part(file, comment, sculpture, sculpture.solids(),
+                panels(sculpture, rotation, density), scale));
     }
 
     /** 実際に描く面の数。ほかの塊に埋もれて見えない面は、書き出さないので数えない。 */
@@ -102,7 +93,7 @@ final class SculptureBaker {
     }
 
     /** 面1枚ぶんの割り付け。 */
-    private static final class Panel {
+    static final class Panel {
         final Sculpture.Face face;
         final Sculpture.Solid solid;
         final double[] u;
@@ -211,8 +202,14 @@ final class SculptureBaker {
             return strongest;
         }
 
+        /** 面の中での位置（単位）を、画素の位置へ戻す。 */
+        double[] pixel(double[] q) {
+            return new double[] {q[0] * density + width / 2.0 - 0.5,
+                    height / 2.0 - 0.5 - q[1] * density};
+        }
+
         /** 画素の中心の、面の中での位置（単位）。 */
-        double[] local(int px, int py) {
+        double[] local(double px, double py) {
             return new double[] {(px + 0.5 - width / 2.0) / density,
                     (height / 2.0 - py - 0.5) / density};
         }
@@ -525,11 +522,11 @@ final class SculptureBaker {
         return new double[] {Math.toDegrees(x), Math.toDegrees(y), Math.toDegrees(z)};
     }
 
-    private static String triple(double[] values) {
+    static String triple(double[] values) {
         return "[" + number(values[0]) + ", " + number(values[1]) + ", " + number(values[2]) + "]";
     }
 
-    private static String number(double value) {
+    static String number(double value) {
         double rounded = Math.round(value * 10000) / 10000.0;
         return rounded == Math.rint(rounded) ? String.valueOf((long) rounded)
                 : String.valueOf(rounded);
@@ -538,7 +535,7 @@ final class SculptureBaker {
     // ------------------------------------------------------------------ 光と影
 
     /** Minecraft がエンティティへ当てる光（{@code light.glsl}）と同じ式。 */
-    private static double light(double[] normal) {
+    static double light(double[] normal) {
         return Math.min(1, 0.4 + 0.6 * (Math.max(0, Sculpture.dot(LIGHT_0, normal))
                 + Math.max(0, Sculpture.dot(LIGHT_1, normal))));
     }
@@ -707,77 +704,117 @@ final class SculptureBaker {
     // ------------------------------------------------------------------ 塗り
 
     private void paint(BufferedImage image, Part part, Panel panel, int index) {
-        Sculpture.Finish finish = panel.face.finish();
-        Random random = new Random(texture.hashCode() * 31L
-                + part.comment().hashCode() * 7L + index);
-        double[][] shadow = finish.glows() ? null : shadow(panel, part.solids());
-        List<double[]> cracks = finish == Sculpture.Finish.IVORY
-                || finish == Sculpture.Finish.STONE ? cracks(panel, random) : List.of();
-        double seamShift = random.nextDouble() * 4;
-        long cellSeed = random.nextLong();
+        Brush brush = new Brush(part.shape(), part.solids(), panel, new Random(texture.hashCode() * 31L
+                + part.comment().hashCode() * 7L + index));
         for (int py = 0; py < panel.height; py++) {
             for (int px = 0; px < panel.width; px++) {
-                double[] q = panel.local(px, py);
-                double inset = panel.inset(q);
-                if (inset < (panel.face.normals() == null ? -0.75 : -1.05) / panel.density) {
-                    continue;
-                }
-                boolean royal = finish.ordinal() >= Sculpture.Finish.OBSIDIAN.ordinal();
-                boolean vested = finish.ordinal() >= Sculpture.Finish.ROBE.ordinal();
-                double[] bent = Sculpture.apply(panel.world,
-                        vested ? panel.evenNormalAt(q) : panel.normalAt(q));
-                boolean woven = finish.ordinal() >= Sculpture.Finish.MASK.ordinal();
-                boolean dead = !woven && finish.ordinal() >= Sculpture.Finish.VISAGE.ordinal();
-                double[] color = woven ? Loomwork.color(finish, part.shape().drawnAt(panel.space(q)), bent,
-                        panel.edge(q, 0.13), panel.clothAt(q))
-                        : dead ? Mourning.color(finish, part.shape().drawnAt(panel.space(q)), bent,
-                        panel.edge(q, 0.13), panel.clothAt(q), part.shape().dye())
-                        : vested ? Vestment.color(finish, part.shape().drawnAt(panel.space(q)),
-                        bent, panel.edge(q, 0.13), panel.clothAt(q))
-                        : royal ? Regalia.color(finish, part.shape().drawnAt(panel.space(q)),
-                        bent, panel.edge(q, 0.13), inset)
-                        : color(finish, panel, q, inset, cracks, seamShift, cellSeed);
+                double[] color = brush.at(px, py);
                 if (color == null) {
-                    continue;   // 布の穴
-                }
-                if (!finish.glows()) {
-                    double tone = royal ? shade(bent) / panel.drawn : panel.tone;
-                    double open = sample(shadow, (px + 0.5) / panel.width,
-                            (py + 0.5) / panel.height);
-                    if (woven) {
-                        // 織女の肌は、面の重なりが作る細い影で汚れないように、影を浅くする
-                        open = 1 - (1 - open) * switch (finish) {
-                            case MASK, GLANCE -> 0.26;
-                            case FLESH -> 0.50;
-                            default -> 1.0;
-                        };
-                    }
-                    // 隙間は黒ではなく紫へ沈める（空の色が回り込む）
-                    double dark = Math.pow(1 - open, 1.15);
-                    color[0] *= (1 - 0.86 * dark) * tone;
-                    color[1] *= (1 - 0.88 * dark) * tone;
-                    color[2] *= (1 - (dead ? 0.87 : 0.78) * dark) * tone;   // 亡者の影には色を差さない
-                }
-                // 明るすぎる色は、色味を保ったまま上限へ収める
-                double peak = Math.max(color[0], Math.max(color[1], color[2]));
-                double limit = finish.glows() ? 255 : 230;
-                if (peak > limit) {
-                    // 上限の手前からなだらかに寄せ、ひびや目地の濃淡を残す
-                    double soft = limit + (255 - limit) * (1 - Math.exp((limit - peak) / 40));
-                    for (int i = 0; i < 3; i++) {
-                        color[i] *= soft / peak;
-                    }
+                    continue;
                 }
                 int alpha = (int) Math.round(color[3]);
                 int rgb = channel(color[0]) << 16 | channel(color[1]) << 8 | channel(color[2]);
                 synchronized (image) {
                     image.setRGB(panel.x + px, panel.y + py, alpha << 24 | rgb);
                     if (life != null) {
-                        life[panel.y + py][panel.x + px] = lifeAt(panel.space(q));
+                        life[panel.y + py][panel.x + px] = lifeAt(panel.space(panel.local(px, py)));
                     }
                 }
             }
         }
+    }
+
+    /** 面1枚の、素材と影を合わせた色を、好きな位置で答える筆。 */
+    static final class Brush {
+        private final Sculpture shape;
+        private final Panel panel;
+        private final double[][] shadow;
+        private final List<double[]> cracks;
+        private final double seamShift;
+        private final long cellSeed;
+
+        Brush(Sculpture shape, List<Sculpture.Solid> solids, Panel panel, Random random) {
+            Sculpture.Finish finish = panel.face.finish();
+            this.shape = shape;
+            this.panel = panel;
+            this.shadow = finish.glows() ? null : shadow(panel, solids);
+            this.cracks = finish == Sculpture.Finish.IVORY
+                    || finish == Sculpture.Finish.STONE ? cracks(panel, random) : List.of();
+            this.seamShift = random.nextDouble() * 4;
+            this.cellSeed = random.nextLong();
+        }
+
+        /** 画素の位置の色（赤・緑・青・不透明度）。輪郭の外と布の穴では null。 */
+        double[] at(double px, double py) {
+            Sculpture.Finish finish = panel.face.finish();
+            double[] q = panel.local(px, py);
+            double inset = panel.inset(q);
+            if (inset < (panel.face.normals() == null ? -0.75 : -1.05) / panel.density) {
+                return null;
+            }
+            boolean royal = finish.ordinal() >= Sculpture.Finish.OBSIDIAN.ordinal();
+            boolean vested = finish.ordinal() >= Sculpture.Finish.ROBE.ordinal();
+            double[] bent = Sculpture.apply(panel.world,
+                    vested ? panel.evenNormalAt(q) : panel.normalAt(q));
+            boolean woven = finish.ordinal() >= Sculpture.Finish.MASK.ordinal();
+            boolean dead = !woven && finish.ordinal() >= Sculpture.Finish.VISAGE.ordinal();
+            double[] color = woven ? Loomwork.color(finish, shape.drawnAt(panel.space(q)), bent,
+                    panel.edge(q, 0.13), panel.clothAt(q))
+                    : dead ? Mourning.color(finish, shape.drawnAt(panel.space(q)), bent,
+                    panel.edge(q, 0.13), panel.clothAt(q), shape.dye())
+                    : vested ? Vestment.color(finish, shape.drawnAt(panel.space(q)),
+                    bent, panel.edge(q, 0.13), panel.clothAt(q))
+                    : royal ? Regalia.color(finish, shape.drawnAt(panel.space(q)),
+                    bent, panel.edge(q, 0.13), inset)
+                    : color(finish, panel, q, inset, cracks, seamShift, cellSeed);
+            if (color == null) {
+                return null;   // 布の穴
+            }
+            if (!finish.glows()) {
+                double tone = royal ? shade(bent) / panel.drawn : panel.tone;
+                double open = sample(shadow, (px + 0.5) / panel.width,
+                        (py + 0.5) / panel.height);
+                if (woven) {
+                    // 織女の肌は、面の重なりが作る細い影で汚れないように、影を浅くする
+                    open = 1 - (1 - open) * switch (finish) {
+                        case MASK, GLANCE -> 0.26;
+                        case FLESH -> 0.50;
+                        default -> 1.0;
+                    };
+                }
+                // 隙間は黒ではなく紫へ沈める（空の色が回り込む）
+                double dark = Math.pow(1 - open, 1.15);
+                color[0] *= (1 - 0.86 * dark) * tone;
+                color[1] *= (1 - 0.88 * dark) * tone;
+                color[2] *= (1 - (dead ? 0.87 : 0.78) * dark) * tone;   // 亡者の影には色を差さない
+            }
+            // 明るすぎる色は、色味を保ったまま上限へ収める
+            double peak = Math.max(color[0], Math.max(color[1], color[2]));
+            double limit = finish.glows() ? 255 : 230;
+            if (peak > limit) {
+                // 上限の手前からなだらかに寄せ、ひびや目地の濃淡を残す
+                double soft = limit + (255 - limit) * (1 - Math.exp((limit - peak) / 40));
+                for (int i = 0; i < 3; i++) {
+                    color[i] *= soft / peak;
+                }
+            }
+            return color;
+        }
+    }
+
+    /** 見える面だけを取り出す。 */
+    static List<Panel> panels(Sculpture sculpture, Vec3 rotation, int density) {
+        List<Panel> panels = new ArrayList<>();
+        double[] world = Sculpture.compose(0, 0, 0, rotation.x(), rotation.y(), rotation.z());
+        List<Sculpture.Solid> solids = sculpture.solids();
+        for (Sculpture.Solid solid : solids) {
+            for (Sculpture.Face face : solid.faces()) {
+                if (!solid.buried(face) && !hidden(face, solid, solids)) {
+                    panels.add(new Panel(face, solid, world, density));
+                }
+            }
+        }
+        return panels;
     }
 
     private static int channel(double value) {

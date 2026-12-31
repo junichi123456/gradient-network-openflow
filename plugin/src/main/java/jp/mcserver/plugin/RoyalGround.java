@@ -447,7 +447,7 @@ final class RoyalGround {
             double middle = originX + structure.site.x() + 0.5;
             at.setX(middle + (at.getX() >= middle ? 0.85 : -0.85));
         }
-        player.teleport(at);
+        AttireWearer.move(player, at);
     }
 
     private Location centerOf(Structure structure) {

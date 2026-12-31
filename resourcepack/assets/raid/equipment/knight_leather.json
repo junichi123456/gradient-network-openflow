@@ -1,0 +1,4 @@
+{ "layers": {
+  "humanoid": [{ "texture": "raid:knight_leather" }, { "texture": "raid:knight_dye", "dyeable": { "color_when_undyed": -393218 } }],
+  "humanoid_leggings": [{ "texture": "raid:knight_leather" }, { "texture": "raid:knight_dye", "dyeable": { "color_when_undyed": -393218 } }]
+} }

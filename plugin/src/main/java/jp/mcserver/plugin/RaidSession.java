@@ -91,7 +91,7 @@ final class RaidSession {
     void admit(Player player, Location entry) {
         came.put(player.getUniqueId(), player.getLocation().clone());
         alive.add(player.getUniqueId());
-        player.teleport(entry);
+        AttireWearer.move(player, entry);
     }
 
     /** 参加者（生死を問わない）。報酬の配布は生死を問わない（§12.5）。 */

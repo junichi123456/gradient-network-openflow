@@ -285,7 +285,7 @@ final class RaidHost implements Listener {
             Player player = plugin.getServer().getPlayer(id);
             Location back = ended.cameFrom(id);
             if (player != null && back != null) {
-                player.teleport(back);
+                AttireWearer.move(player, back);
             }
         }
     }
@@ -506,7 +506,7 @@ final class RaidHost implements Listener {
             player.sendMessage("§c会場が読み込めません");
             return;
         }
-        player.teleport(RaidArena.entryPoint(world, random));
+        AttireWearer.move(player, RaidArena.entryPoint(world, random));
         player.sendMessage("§7会場へ移りました。戻るには自分で移動してください");
     }
 

@@ -87,7 +87,7 @@ public final class WorldCouncilArena {
         player.getInventory().setArmorContents(new ItemStack[4]);
         player.getInventory().setItemInOffHand(null);
 
-        player.teleport(entryPoint(world));
+        jp.mcserver.plugin.AttireWearer.move(player, entryPoint(world));
         player.setGameMode(GameMode.ADVENTURE);
         player.setHealth(player.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH).getValue());
         player.setFoodLevel(20);
@@ -109,7 +109,7 @@ public final class WorldCouncilArena {
         player.getInventory().setContents(stash.contents());
         player.getInventory().setArmorContents(stash.armor());
         player.getInventory().setItemInOffHand(stash.offHand());
-        player.teleport(stash.origin());
+        jp.mcserver.plugin.AttireWearer.move(player, stash.origin());
         player.setGameMode(stash.gameMode());
         player.setHealth(Math.min(stash.health(),
                 player.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH).getValue()));

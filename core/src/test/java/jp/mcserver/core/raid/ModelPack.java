@@ -78,6 +78,13 @@ public final class ModelPack {
             Files.writeString(items.resolve("paper.json"), dispatch(only), StandardCharsets.UTF_8);
             return;
         }
+        PilgrimDefinition.useAuthoredModels(true);
+        WeaverDefinition.useAuthoredModels(true);
+        if (args.length > 1 && args[1].equals("attire")) {
+            // 装いだけを書き出す。3つ目に個体の識別子を渡すと、その1体ぶんだけになる
+            AttirePack.write(root, args.length > 2 ? args[2] : "");
+            return;
+        }
         List<Species> roster = List.of(
                 new Species("knight", KnightDefinition.boss(), knightNames(),
                         (part, form) -> KnightSculpture.of(part, form == 1),
@@ -102,6 +109,7 @@ public final class ModelPack {
         shades(root, dispatch);
         weaver(root, dispatch);
         sky(root, dispatch);
+        AttirePack.write(root, "");
 
         Files.writeString(items.resolve("paper.json"), dispatch(dispatch),
                 StandardCharsets.UTF_8);

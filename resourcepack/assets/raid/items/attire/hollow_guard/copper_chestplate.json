@@ -1,0 +1,2 @@
+{ "model": { "type": "minecraft:composite", "models": [{ "type": "minecraft:model", "model": "minecraft:item/copper_chestplate" },
+  { "type": "minecraft:model", "model": "raid:attire/hollow_guard/mark", "tints": [{ "type": "minecraft:dye", "default": 16383998 }] }] } }

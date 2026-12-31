@@ -595,6 +595,25 @@ Expand-Archive -Path raidboss.zip -DestinationPath E:\raid-test-server -Force
 - [ ] 体力65%・30%で列が伸び、弾が増える
 - [ ] 倒すと亡者が全員、魂になって消える。「不帰の〜」という名前の品が出る。何も残らない
 
+## 鍛治型の外装（`raid_species.md` §1「鍛治型の外装」）
+
+| コマンド | 内容 |
+|---|---|
+| `/raid attire wear weaver netherite red` | 仕立て済みの一式を着る。着ていた防具は持ち物へ戻る |
+| `/raid attire stand hollow iron purple` | 仕立て済みの一式を着た防具立てを置く |
+| `/raid attire template king 4` | 鍛治型を受け取る（個数を省くと4つ） |
+| `/raid attire off` | 防具を外して持ち物へ戻す |
+
+個体は `knight` / `hollow` / `king` / `pilgrim` / `weaver`、素材は `leather` `copper` `chainmail` `iron` `golden` `diamond` `netherite`、染料は `red` など16色。
+
+**確かめること**
+
+1. 鍛冶台に「鍛治型・防具・染料」の順で置き、外装の付いた防具ができる。エンチャント・耐久・名前が残っている
+2. 鍛治型に鉱石を合わせても何もできない
+3. F5 で三人称にし、歩く・しゃがむ・振り向く動きに背の飾りがついてくる
+4. 外装を着たまま `/raid warp` で会場へ移れる
+
+
 ---
 
 ## 開催の一巡（§12.1）

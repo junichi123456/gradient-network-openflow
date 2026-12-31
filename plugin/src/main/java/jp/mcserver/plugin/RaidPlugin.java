@@ -7,12 +7,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import jp.mcserver.core.raid.Attire;
 import jp.mcserver.core.raid.HollowGuardDefinition;
 import jp.mcserver.core.raid.KnightDefinition;
 import jp.mcserver.core.raid.MadKingDefinition;
 import jp.mcserver.core.raid.PilgrimDefinition;
 import jp.mcserver.core.raid.WeaverDefinition;
 import jp.mcserver.core.raid.RaidDrop;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
@@ -76,6 +78,12 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
     /** 開催の進行（§12.1）。 */
     private final RaidHost host = new RaidHost(this);
 
+    /** 鍛治型による防具の外装（§12.4）。 */
+    private final AttireForge forge = new AttireForge(this);
+
+    /** 外装の背の飾り。 */
+    private final AttireWearer wearer = new AttireWearer(this, forge);
+
     /** ドロップの抽選に使う乱数。 */
     private final java.util.Random random = new java.util.Random();
 
@@ -123,6 +131,11 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         host.start();
         // 個体のモデル。jar と同じ中身のパックを、参加した人へ配る
         pack.enable();
+        // 鍛治型の外装（§12.4）
+        getServer().getPluginManager().registerEvents(forge, this);
+        getServer().getPluginManager().registerEvents(wearer, this);
+        forge.register();
+        wearer.enable();
         // 地下鉄インフラ（rail_infra_spec.md）。レイドとは独立な別系統
         rail.enable();
         // 世界協議（world_council_spec.md）。国庫データは rail が開いた NationLedger を共有する
@@ -151,6 +164,8 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         // 表示エンティティを残さない（§12.6 の死活管理）
         despawnAll();
         fieldBlocks.restoreAll();
+        wearer.disable();
+        forge.unregister();
         pack.disable();
         if (worldCouncil != null) {
             worldCouncil.disable();
@@ -303,6 +318,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                     }
                 }
             }
+            case "attire" -> attire(player, args);
             case "god" -> {
                 if (unkillable.remove(player.getUniqueId())) {
                     player.sendMessage("体力を通常に戻しました");
@@ -320,6 +336,76 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
             }
         }
         return true;
+    }
+
+    /** 着ている防具を持ち物へ戻す。入りきらなければ足元へ落とす。 */
+    private static void undress(Player player) {
+        ItemStack[] worn = player.getInventory().getArmorContents();
+        player.getInventory().setArmorContents(new ItemStack[4]);
+        for (ItemStack old : worn) {
+            if (old != null && !old.isEmpty()) {
+                RaidLoot.give(player, old);
+            }
+        }
+    }
+
+    /** 鍛治型の外装の確認（`/raid attire`）。 */
+    private void attire(Player player, String[] args) {
+        String what = args.length > 1 ? args[1] : "";
+        Attire attire = Attire.of(switch (args.length > 2 ? args[2] : "") {
+            case "hollow" -> "hollow_guard";
+            case "king" -> "mad_king";
+            default -> args.length > 2 ? args[2] : "";
+        }).orElse(null);
+        if (what.equals("off")) {
+            undress(player);
+            player.sendMessage("防具を外し、持ち物へ戻しました");
+            return;
+        }
+        if (attire == null || !Set.of("template", "wear", "stand").contains(what)) {
+            player.sendMessage("§7/raid attire template <個体> [個数] … 鍛治型を受け取る");
+            player.sendMessage("§7/raid attire wear <個体> [素材] [染料] … 仕立て済みの一式を着る");
+            player.sendMessage("§7/raid attire stand <個体> [素材] [染料] … 仕立て済みの一式を着た防具立てを置く");
+            player.sendMessage("§7/raid attire off … 防具を外して持ち物へ戻す");
+            player.sendMessage("§7個体: knight / hollow / king / pilgrim / weaver　"
+                    + "素材: leather copper chainmail iron golden diamond netherite　染料: red blue など");
+            return;
+        }
+        if (what.equals("template")) {
+            int amount;
+            try {
+                amount = args.length > 3 ? Math.clamp(Integer.parseInt(args[3]), 1, 64) : 4;
+            } catch (NumberFormatException wrong) {
+                player.sendMessage("§c個数は数字で指定してください");
+                return;
+            }
+            RaidLoot.give(player, forge.template(attire, amount));
+            player.sendMessage("鍛冶台に「鍛治型・防具・染料」の順で置いてください");
+            return;
+        }
+        Color dye = AttireForge.dye(args.length > 4 ? ItemStack.of(
+                java.util.Objects.requireNonNullElse(Material.matchMaterial(args[4] + "_dye"), Material.STONE))
+                : ItemStack.of(Material.RED_DYE));
+        ItemStack[] suit = dye == null ? null
+                : forge.suit(attire, args.length > 3 ? args[3] : "netherite", dye);
+        if (suit == null) {
+            player.sendMessage("§c素材か染料の名前が違います（例: /raid attire wear weaver netherite red）");
+            return;
+        }
+        org.bukkit.inventory.EntityEquipment body = player.getEquipment();
+        if (what.equals("stand")) {
+            Location at = player.getLocation();
+            at.setPitch(0);
+            body = at.getWorld().spawn(at, org.bukkit.entity.ArmorStand.class,
+                    stand -> stand.setArms(true)).getEquipment();
+        } else {
+            undress(player);
+        }
+        body.setHelmet(suit[0]);
+        body.setChestplate(suit[1]);
+        body.setLeggings(suit[2]);
+        body.setBoots(suit[3]);
+        player.sendMessage("§6" + attire.title() + "§rの外装です");
     }
 
     /** パックが届いた人がいれば、これから出す個体は描いたモデルにする。戦闘中は変えない。 */

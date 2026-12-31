@@ -1,0 +1,2 @@
+{ "model": { "type": "minecraft:composite", "models": [{ "type": "minecraft:model", "model": "minecraft:item/silence_armor_trim_smithing_template" },
+  { "type": "minecraft:model", "model": "raid:attire/hollow_guard/mark", "tints": [{ "type": "minecraft:constant", "value": 16765530 }] }] } }

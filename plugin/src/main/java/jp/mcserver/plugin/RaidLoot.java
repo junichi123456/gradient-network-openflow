@@ -2,6 +2,7 @@ package jp.mcserver.plugin;
 
 import java.util.ArrayList;
 import java.util.List;
+import jp.mcserver.core.raid.Attire;
 import jp.mcserver.core.raid.RaidDrop;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -17,10 +18,9 @@ import org.bukkit.plugin.Plugin;
  * <p><b>品の正体は付け札（PersistentDataContainer）で持つ。</b>見た目に使うバニラの品を
  * 差し替えても、複製の禁止や配布の処理は書き換えずに済む。
  *
- * <p><b>いまは見た目にバニラの品を借りている。</b>本物の旗模様と鍛治型を足すには
- * データパック（{@code banner_pattern} / {@code trim_pattern} の登録）が必要で、
- * リソースパックだけでは作れない。付け札で正体を持たせてあるので、
- * データパックを用意したときは{@link #base}の1行を変えるだけで移れる。
+ * <p><b>品の土台にはバニラの品を借りている。</b>鍛治型は「静寂」の装飾の型を土台にし、
+ * 絵だけを差し替えてある。使い道（外装を変える）は {@link AttireForge} が受け持つ。
+ * 旗模様はまだ借り物の絵のままで、本物の模様を足すにはデータパックが要る。
  */
 final class RaidLoot {
 
@@ -67,6 +67,8 @@ final class RaidLoot {
         return switch (id) {
             case "banner_pattern" -> List.of(proof, "§8旗に織り込める");
             case "smithing_template" -> List.of(proof,
+                    "§7鍛冶台で防具と染料に合わせると、外装が変わる",
+                    "§8地の色は防具の素材、飾りの色は染料で決まる。性能は変わらない",
                     "§c複製できない", "§84部位を揃えるには4度討たねばならない");
             case "solo_permit" -> List.of("§7" + RaidDrop.bossName(species) + "への単身討伐に挑める",
                     "§8開催期間の外でも使える／ソロ限定");
@@ -89,6 +91,10 @@ final class RaidLoot {
                 .set(key(plugin), PersistentDataType.STRING, grant.id());
         meta.getPersistentDataContainer().set(new NamespacedKey(plugin, SPECIES_TAG),
                 PersistentDataType.STRING, species);
+        if (grant.id().equals("smithing_template")) {
+            Attire.of(species).ifPresent(attire ->
+                    meta.setItemModel(new NamespacedKey("raid", attire.templateModel())));
+        }
         stack.setItemMeta(meta);
         return stack;
     }

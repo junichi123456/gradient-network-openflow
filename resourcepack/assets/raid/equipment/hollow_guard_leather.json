@@ -1,0 +1,4 @@
+{ "layers": {
+  "humanoid": [{ "texture": "raid:hollow_guard_leather" }, { "texture": "raid:hollow_guard_dye", "dyeable": { "color_when_undyed": -393218 } }],
+  "humanoid_leggings": [{ "texture": "raid:hollow_guard_leather" }, { "texture": "raid:hollow_guard_dye", "dyeable": { "color_when_undyed": -393218 } }]
+} }
