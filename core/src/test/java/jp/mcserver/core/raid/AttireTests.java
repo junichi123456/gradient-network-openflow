@@ -2,9 +2,13 @@ package jp.mcserver.core.raid;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** 鍛治型の外装（§12.4）の検証。 */
 public final class AttireTests {
@@ -17,6 +21,7 @@ public final class AttireTests {
         ornaments(t);
         body(t);
         pack(t);
+        reach(t);
     }
 
     private static void names(BiConsumer<String, Boolean> t) {
@@ -154,6 +159,85 @@ public final class AttireTests {
         }
         t.accept("外装の絵がリソースパックに揃っている" + (missing.isEmpty() ? "" : " 不足: " + missing),
                 missing.isEmpty());
+    }
+
+    /** 描画側は、箱からこれだけ外までを画面の内とみなす（ブロック）。 */
+    private static final double SLACK = 0.5;
+
+    /** 見逃してよいはみ出し（ブロック）。画面の端で、飾りの先がこれだけ早く消える。 */
+    private static final double PARDON = 0.21;
+
+    /** 飾りが、画面の外かを見分ける箱に収まるか。大きくはみ出すと、画面の端で急に消えて見える。 */
+    private static void reach(BiConsumer<String, Boolean> t) {
+        List<String> over = new ArrayList<>();
+        for (Attire attire : Attire.values()) {
+            for (int i = 0; i < attire.ornaments().size(); i++) {
+                Attire.Ornament ornament = attire.ornaments().get(i);
+                List<Vec3> corners = corners(Path.of("..", "resourcepack", "assets", "raid", "models",
+                        attire.ornamentModel(ornament) + ".json"));
+                double low = Math.min(0, ornament.reach()) - SLACK;
+                double high = Math.max(0, ornament.reach()) + SLACK;
+                double worst = corners.isEmpty() ? 99 : 0;
+                for (int k = 0; k < 4 * 40; k++) {
+                    double neck = k % 2 == 1 ? 1.094 - 1.5 : -Attire.MOUNT;
+                    Attire.Pose pose = attire.pose(i, k / 4 * 13L, k % 4 < 2 ? 0 : 0.28, k % 2 == 1);
+                    Skeleton.Mat4 placed = Skeleton.local(new Transform(pose.at().times(Attire.PIXEL)
+                            .plus(new Vec3(0, neck, 0)), pose.turnDeg(), Vec3.ONE), Transform.IDENTITY);
+                    for (Vec3 corner : corners) {
+                        Vec3 at = placed.position().plus(placed.axis(0).times(corner.x()))
+                                .plus(placed.axis(1).times(corner.y())).plus(placed.axis(2).times(corner.z()));
+                        worst = Math.max(worst, Math.max(Math.max(low - at.y(), at.y() - high),
+                                Math.hypot(at.x(), at.z()) - Attire.REACH_WIDTH / 2 - SLACK));
+                    }
+                }
+                if (worst > PARDON) {
+                    over.add(String.format("%s/%s %.2f", attire.id(), ornament.model(), worst));
+                }
+            }
+        }
+        t.accept("飾りは、画面の外かを見分ける箱に収まる" + (over.isEmpty() ? "" : " はみ出し: " + over),
+                over.isEmpty());
+    }
+
+    private static final Pattern ELEMENT = Pattern.compile("\"from\": \\[([^\\]]+)\\], \"to\": \\[([^\\]]+)\\]"
+            + ".*?\"origin\": \\[([^\\]]+)\\], \"x\": ([-\\d.]+), \"y\": ([-\\d.]+), \"z\": ([-\\d.]+)");
+
+    /** モデルの面の角（ブロック。飾りの原点から）。 */
+    private static List<Vec3> corners(Path model) {
+        List<Vec3> corners = new ArrayList<>();
+        try {
+            Matcher found = ELEMENT.matcher(Files.readString(model));
+            while (found.find()) {
+                Vec3 from = vector(found.group(1));
+                Vec3 to = vector(found.group(2));
+                Vec3 origin = vector(found.group(3));
+                // モデルの傾きは X→Y→Z の順に掛ける
+                double[] turn = {Math.toRadians(Double.parseDouble(found.group(4))),
+                        Math.toRadians(Double.parseDouble(found.group(5))),
+                        Math.toRadians(Double.parseDouble(found.group(6)))};
+                for (int i = 0; i < 8; i++) {
+                    double x = ((i & 1) == 0 ? from.x() : to.x()) - origin.x();
+                    double y = ((i & 2) == 0 ? from.y() : to.y()) - origin.y();
+                    double z = ((i & 4) == 0 ? from.z() : to.z()) - origin.z();
+                    double y1 = y * Math.cos(turn[0]) - z * Math.sin(turn[0]);
+                    double z1 = y * Math.sin(turn[0]) + z * Math.cos(turn[0]);
+                    double x2 = x * Math.cos(turn[1]) + z1 * Math.sin(turn[1]);
+                    double z2 = -x * Math.sin(turn[1]) + z1 * Math.cos(turn[1]);
+                    corners.add(new Vec3(x2 * Math.cos(turn[2]) - y1 * Math.sin(turn[2]) + origin.x() - 8,
+                            x2 * Math.sin(turn[2]) + y1 * Math.cos(turn[2]) + origin.y() - 8,
+                            z2 + origin.z() - 8).times(Attire.DISPLAY_SCALE / 16));
+                }
+            }
+        } catch (java.io.IOException missing) {
+            return corners;
+        }
+        return corners;
+    }
+
+    private static Vec3 vector(String text) {
+        String[] parts = text.split(",");
+        return new Vec3(Double.parseDouble(parts[0].trim()), Double.parseDouble(parts[1].trim()),
+                Double.parseDouble(parts[2].trim()));
     }
 
     private static void need(Set<String> missing, Path file) {

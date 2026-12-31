@@ -212,7 +212,7 @@ public final class AttireWearer implements Listener {
         if (worn.displays.isEmpty()) {
             worn.x = at.getX();
             worn.z = at.getZ();
-            spawn(worn, at);
+            spawn(worn, at, scale(player));
             worn.displays.forEach(player::addPassenger);
             worn.next = tick;
         }
@@ -310,13 +310,15 @@ public final class AttireWearer implements Listener {
             Location at = entity.getLocation();
             at.setYaw(stand ? at.getYaw() : entity.getBodyYaw());
             at.setPitch(0);
-            at.add(0, crouch ? 1.094 * size : Attire.NECK * pixel, 0);
+            // 原点は、人に乗せたときと同じだけ首から上げる（画面の外かを見分ける箱が共通になる）
+            double lift = Attire.MOUNT * pixel / Attire.PIXEL;
+            at.add(0, (crouch ? 1.094 * size : Attire.NECK * pixel) + lift, 0);
             if (worn == null) {
                 worn = new Worn();
                 worn.attire = attire;
                 worn.chest = chest.clone();
                 stands.put(entity.getUniqueId(), worn);
-                spawn(worn, at);
+                spawn(worn, at, pixel / Attire.PIXEL);
             }
             for (ItemDisplay display : worn.displays) {
                 if (!display.getLocation().equals(at)) {
@@ -324,13 +326,14 @@ public final class AttireWearer implements Listener {
                 }
             }
             worn.crouch = crouch;
-            pose(worn, tick + LOOK_STANDS, LOOK_STANDS, Vec3.ZERO, pixel, pixel / Attire.PIXEL);
+            pose(worn, tick + LOOK_STANDS, LOOK_STANDS, new Vec3(0, -lift, 0), pixel, pixel / Attire.PIXEL);
         }
     }
 
     // ------------------------------------------------------------------ 描く
 
-    private void spawn(Worn worn, Location at) {
+    /** @param size 飾りの大きさの倍率 */
+    private void spawn(Worn worn, Location at, double size) {
         worn.tucked = new int[worn.attire.ornaments().size()];
         Location place = at.clone();
         place.setPitch(0);
@@ -353,6 +356,9 @@ public final class AttireWearer implements Listener {
                 entity.setPersistent(false);
                 entity.addScoreboardTag(MARK);
                 entity.setTeleportDuration(1);
+                // 大きさを伝えないと、画面の外にあっても毎コマ描かれる
+                entity.setDisplayWidth((float) (Attire.REACH_WIDTH * size));
+                entity.setDisplayHeight((float) (ornament.reach() * size));
             }));
         }
     }

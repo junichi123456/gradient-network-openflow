@@ -114,7 +114,23 @@ public enum Attire {
      * @param motion   動き方
      */
     public record Ornament(String model, Vec3 at, Vec3 leanDeg, Motion motion) {
+
+        /**
+         * 画面の外にあるかを描画側が見分けるための、箱の高さ（ブロック）。原点（{@link #MOUNT}）から測り、
+         * <b>負なら下へ</b>伸びる。箱は片側にしか伸ばせないので、頭より上に広がる飾りだけ上へ取る。
+         */
+        public double reach() {
+            return at.y() > 6 ? REACH_UP : -REACH_DOWN;
+        }
     }
+
+    /** 飾りの原点の高さ（ブロック。首の付け根から）。人に乗せると、体の頂上になる。 */
+    public static final double MOUNT = 1.8 - 24 * 0.9375 / 16;
+
+    /** 画面の外かを見分ける箱の幅（ブロック）。 */
+    public static final double REACH_WIDTH = 2.6;
+    private static final double REACH_UP = 1.4;
+    private static final double REACH_DOWN = 2.1;
 
     /**
      * ある瞬間の飾りの姿勢。
