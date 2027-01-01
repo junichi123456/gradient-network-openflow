@@ -157,6 +157,21 @@ public final class WeaverTests {
                     }
                 }
             }
+            // 闘技場の体は、番号をずらした軽いモデルを使う。まとめた絵が倍の段へ膨らまないことも見る
+            int light = 0;
+            Path afar = pack.resolve("assets/minecraft/models/" + WeaverDefinition.ID + "_afar");
+            try (var list = Files.list(afar)) {
+                for (Path file : list.toList()) {
+                    light += Files.readString(file).split("\"uv\"", -1).length - 1;
+                }
+            }
+            check.accept("闘技場の織女の面は 5500 枚まで（" + light + "）", light > 1_000 && light <= 5_500);
+            AtlasCheck.Result atlas = AtlasCheck.arrange(AtlasCheck.sprites(pack), 1, AtlasCheck.MAX_SIZE);
+            check.accept("道具の絵をまとめても 8192 四方に収まる（" + atlas.width() + "x" + atlas.height() + "）",
+                    atlas.width() <= 8192 && atlas.height() <= 8192);
+            String listed = Files.readString(pack.resolve("assets/minecraft/items/paper.json"));
+            check.accept("闘技場の織女の部位には、すべて配布のモデルがある", ArenaFigure.of(5).pieces().stream()
+                    .allMatch(piece -> listed.contains("\"threshold\": " + piece.model() + ",")));
             check.accept("織女のモデルは" + PARTS + "個ある（" + files + "）", files == PARTS);
             check.accept("織女の面は " + FACE_LIMIT + " 枚まで（" + faces + "）", faces > 5_000 && faces <= FACE_LIMIT);
             check.accept("織女のモデルは、クライアントが読める座標（−16〜32）に収まる", inside);

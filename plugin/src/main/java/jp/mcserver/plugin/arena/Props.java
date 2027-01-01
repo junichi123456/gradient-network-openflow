@@ -64,8 +64,7 @@ final class Props {
             text.setBackgroundColor(Color.fromARGB(0));
         }
         p.entity.setGlowing(false);
-        Glide.to(p.entity, new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(),
-                new Quaternionf()), 0);
+        Glide.hide(p.entity);
         spare.computeIfAbsent(p.shape, k -> new ArrayList<>()).add(p);
     }
 

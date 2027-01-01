@@ -66,8 +66,7 @@ final class Body {
     }
 
     static void hide(ItemDisplay e) {
-        e.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(),
-                new Quaternionf()));
+        jp.mcserver.plugin.Glide.hide(e);
     }
 
     /** 1コマぶん姿勢を進める。切り替わりは数コマかけて混ぜる。 */
@@ -115,10 +114,7 @@ final class Body {
                 && f.move.blinkMode != null && f.sf >= f.move.blinkA && f.sf <= f.move.blinkB;
         if (gone) {
             if (!hidden) {
-                parts.values().forEach(e -> {
-                    e.setInterpolationDuration(0);
-                    hide(e);
-                });
+                parts.values().forEach(Body::hide);
                 hidden = true;
             }
             return;

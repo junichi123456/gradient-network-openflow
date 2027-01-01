@@ -41,6 +41,7 @@ public final class ArenaTests {
         original(check);
         keys(check);
         pad(check);
+        controls(check);
         figure(check);
         moving(check);
         practice(check);
@@ -204,7 +205,7 @@ public final class ArenaTests {
 
     private static void pad(BiConsumer<String, Boolean> check) {
         PadInput pad = new PadInput();
-        int[][] expected = {{2, 3}, {0}, {1}, {6, 7}, {4}, {5}};
+        int[][] expected = {{2, 3}, {0}, {1}, {6, 7}, {}, {5}};
         boolean same = true;
         for (int k = 0; k < expected.length; k++) {
             for (int button : expected[k]) {
@@ -214,12 +215,22 @@ public final class ArenaTests {
                 }
             }
         }
-        check.accept("闘技場: コントローラーの初期設定は元のゲームと同じ", same);
+        check.accept("闘技場: コントローラーの初期設定は、スマッシュ以外は元のゲームと同じ", same);
+        Input low = pad(pad, new PadState(1 << 4, 0, 0, 0, 0));
+        check.accept("闘技場: LB は最小のジャンプだけ", low.hop && !Calc.any(low.k));
+        Input cross = pad(pad, new PadState(1 << 14, .9, 0, 0, 0));
+        check.accept("闘技場: 十字キーは移動にならず、強攻撃の向きになる",
+                cross.tx == -1 && cross.ty == 0 && cross.x > 0);
+        PadInput plain = new PadInput();
+        pad(plain, PadState.NONE);
+        check.accept("闘技場: 初めは、スティックをはじいて攻撃を押してもスマッシュにしない",
+                !pad(plain, new PadState(1, 1, 0, 0, 0)).flick);
         check.accept("闘技場: スティックの遊びの内側は動かない",
                 pad(pad, new PadState(0, .2, 0, 0, 0)).x == 0);
         check.accept("闘技場: 横へ強く倒したときは上の技に化けない",
                 pad(pad, new PadState(0, .8, .7, 0, 0)).y <= .45);
         PadInput flick = new PadInput();
+        flick.flickSmash = true;
         pad(flick, PadState.NONE);
         check.accept("闘技場: 一気に倒すとはじき入力になる",
                 pad(flick, new PadState(0, 1, 0, 0, 0)).flick);
@@ -239,6 +250,94 @@ public final class ArenaTests {
         pad.bind(Input.GRAB, 2);
         check.accept("闘技場: 2つあるうちの1つを取られたら、もう1つが残る",
                 pad.buttonsOf(Input.JUMP).length == 1 && pad.buttonsOf(Input.JUMP)[0] == 3);
+    }
+
+    /** コントローラーの操作を1コマずつ与えて、最初に出た技と、その向きを返す。 */
+    private static String play(int chr, boolean run, PadState... states) {
+        Duel duel = new Duel(chr, 0);
+        duel.f[1].x = duel.f[1].px = 11;
+        Fighter f = duel.f[0];
+        PadInput pad = new PadInput();
+        for (int t = 0; t < (run ? 30 : 5); t++) {
+            duel.step(aim(pad, run ? new PadState(0, 1, 0, 0, 0) : PadState.NONE), new Input());
+        }
+        String moves = "";
+        for (int t = 0; t < 45; t++) {
+            duel.step(aim(pad, states[Math.min(t, states.length - 1)]), new Input());
+            if (f.state == State.ATTACK && !moves.endsWith(f.move.id) && f.sf > 3) {
+                moves += (moves.isEmpty() ? "" : " ") + (f.face < 0 ? "左" : "") + f.move.id;
+            }
+        }
+        return moves;
+    }
+
+    private static Input aim(PadInput pad, PadState state) {
+        Input i = new Input();
+        i.assist = true;
+        pad.read(state, i);
+        return i;
+    }
+
+    private static PadState on(double x, double y, int... buttons) {
+        int bits = 0;
+        for (int b : buttons) {
+            bits |= 1 << b;
+        }
+        return new PadState(bits, x, y, 0, 0);
+    }
+
+    /** コントローラーで、思ったとおりの技が出るか。 */
+    private static void controls(BiConsumer<String, Boolean> check) {
+        PadState none = PadState.NONE;
+        for (int chr = 0; chr < FighterType.ALL.length; chr++) {
+            String who = "闘技場: " + FighterType.ALL[chr].name + " ";
+            String[] got = {
+                play(chr, false, on(1, 0, 0), on(1, 0, 0), none),
+                play(chr, false, on(.5, 0), on(1, 0), on(1, 0, 0), none),
+                play(chr, false, on(0, 0, 0), on(.6, 0, 0), on(1, 0, 0), none),
+                play(chr, false, on(-1, 0, 1), on(-1, 0, 1), none),
+                play(chr, false, on(0, 0, 1), on(0, 0, 1), on(-.7, 0, 1), on(-1, 0), none),
+                play(chr, false, on(0, 0, 14), on(0, 0, 14), none),
+                play(chr, true, on(1, 0, 15), none),
+                play(chr, true, on(1, 0, 12), none),
+                play(chr, false, on(0, 0, 13), none),
+            };
+            String[] want = {"ftilt", "ftilt", "ftilt", "左sspecial", "左sspecial", "左ftilt", "ftilt",
+                "utilt", "dtilt"};
+            check.accept(who + "横A・横B・十字キーの強攻撃が思ったとおりに出る " + String.join(",", got),
+                    java.util.Arrays.stream(got).map(g -> g.split(" ")[0]).toList()
+                            .equals(List.of(want)));
+            boolean nair = true;
+            for (int late = -3; late <= 4; late++) { // A と L のずれ
+                PadState[] s = new PadState[9];
+                for (int t = 0; t < 9; t++) {
+                    s[t] = t == 8 ? none : t < 3 ? late < 0 && t >= 3 + late ? on(0, 0, 0) : none
+                            : on(0, 0, t >= 3 + late ? new int[] {0, 4} : new int[] {4});
+                }
+                nair &= play(chr, false, s).equals("nair");
+            }
+            check.accept(who + "L と A がどちらへ数コマずれても、空中N攻撃が1回だけ出る", nair);
+
+            Duel duel = new Duel(chr, 0);
+            duel.f[1].x = duel.f[1].px = 11;
+            Fighter f = duel.f[0];
+            double from = f.x;
+            double top = 0;
+            int last = 0;
+            boolean whole = false;
+            for (HitBox h : MoveTable.MOVES[chr].get("nair").hits) {
+                last = Math.max(last, h.b);
+            }
+            PadInput pad = new PadInput();
+            for (int t = 0; t < 60; t++) {
+                duel.step(aim(pad, t < 4 ? on(0, 0, 0, 4) : none), new Input());
+                top = Math.max(top, f.y);
+                whole |= f.move != null && f.move.id.equals("nair") && f.sf >= last;
+            }
+            double small = Math.pow(f.c.jump * .7, 2) / 2 / f.c.grav;
+            check.accept(String.format("%s最小のジャンプは低く（%.2f、今までの小ジャンプは約 %.2f）、その場で、攻撃を出しきって着地する",
+                    who, top, small), top < small * .75 && f.x == from && whole && f.ground != null);
+        }
     }
 
     /** 見た目の武器が、当たり判定の線とぴったり重なるか。 */

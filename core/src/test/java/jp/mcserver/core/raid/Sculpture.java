@@ -216,6 +216,48 @@ final class Sculpture {
         return this;
     }
 
+    /** 粗く作るときの、マスの大きさの目安（単位）。0 なら書いたとおりに作る。 */
+    private double coarse;
+
+    /**
+     * 遠くからしか見ない体を、面を減らして作る。形の書き方は変えずに、格子と管の節を
+     * {@code cell} ほどの間隔まで間引き、それより小さい飾りを省く。
+     */
+    Sculpture coarse(double cell) {
+        coarse = cell;
+        return lean();
+    }
+
+    /** 間引いて残す番号。端は必ず残す。{@code gap} は隣り合う番号の間隔（いちばん広い所）。 */
+    private int[] keep(int count, boolean closed, java.util.function.IntToDoubleFunction gap) {
+        List<Integer> kept = new ArrayList<>(List.of(0));
+        double since = 0;
+        int end = closed ? count : count - 1;
+        for (int i = 1; i < end; i++) {
+            since += gap.applyAsDouble(i - 1);
+            if (since + gap.applyAsDouble(i) / 2 >= coarse) {
+                kept.add(i);
+                since = 0;
+            }
+        }
+        if (!closed) {
+            kept.add(count - 1);
+        } else {
+            for (int i = 1; kept.size() < Math.min(4, count); i++) { // 一周する物は、つぶれない数を残す
+                int want = i * count / 4;
+                if (!kept.contains(want)) {
+                    kept.add(want);
+                }
+            }
+            kept.sort(null);
+        }
+        return kept.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    private static double[][] pick(double[][] row, int[] columns) {
+        return java.util.Arrays.stream(columns).mapToObj(u -> row[u]).toArray(double[][]::new);
+    }
+
     /** 個体ごとの色味の倍率と、染みの位置を決める番号。 */
     record Dye(double red, double green, double blue, long seed) {
     }
@@ -352,6 +394,9 @@ final class Sculpture {
         double radius = 0;
         for (double[] p : placed) {
             radius = Math.max(radius, distance(center, p));
+        }
+        if (coarse > 0 && joints.isEmpty() && radius < coarse / 5) {
+            return; // 遠目には1画素ほどの飾り
         }
         List<Face> buried = new ArrayList<>();
         for (double[][] joint : joints) {
@@ -496,6 +541,38 @@ final class Sculpture {
                 world[v][u] = place(grid[v][u]);
             }
         }
+        if (coarse > 0) {
+            double[][][] fine = world;
+            int wide = fine[0].length;
+            int[] rows = keep(fine.length, false, v -> {
+                double most = 0;
+                for (int u = 0; u < wide; u++) {
+                    most = Math.max(most, distance(fine[v][u], fine[v + 1][u]));
+                }
+                return most;
+            });
+            int[] columns = keep(wide, closed, u -> {
+                double most = 0;
+                for (double[][] row : fine) {
+                    most = Math.max(most, distance(row[u], row[(u + 1) % wide]));
+                }
+                return most;
+            });
+            world = new double[rows.length][][];
+            double[][][] cloth = weave == null ? null : new double[rows.length][][];
+            for (int v = 0; v < rows.length; v++) {
+                world[v] = pick(fine[rows[v]], columns);
+                if (cloth != null) {
+                    double[][] from = weave.cloth()[rows[v]];
+                    cloth[v] = pick(from, closed
+                            ? java.util.stream.IntStream.concat(java.util.Arrays.stream(columns),
+                                    java.util.stream.IntStream.of(wide)).toArray() : columns);
+                }
+            }
+            if (weave != null) {
+                weave = new Weave(weave.lining(), cloth);
+            }
+        }
         double[] m = matrix;
         double size = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8])
                 + m[2] * (m[4] * m[9] - m[5] * m[8]);
@@ -517,7 +594,7 @@ final class Sculpture {
      * <p>クライアントは表示体の面を1枚残らず毎フレーム積み直すため、面の数がそのまま重さになる。
      * 陰影は曲面の法線で絵へ焼き込むので、平らにしても見た目はほとんど変わらない。
      */
-    private static void flatten(double[][] points, int side) {
+    private static void flatten(double[][] points, int side, double flat) {
         double[] a = points[side];
         double[] b = points[2 + side];
         double[] c = points[4 + side];
@@ -530,7 +607,7 @@ final class Sculpture {
         normal = scale(normal, 1 / length);
         double warp = (dot(a, normal) + dot(c, normal) - dot(b, normal) - dot(d, normal)) / 4;
         double span = Math.min(distance(a, c), distance(b, d));
-        if (Math.abs(warp) > Math.min(FLAT, 0.2 * span)) {
+        if (Math.abs(warp) > Math.min(flat, 0.2 * span)) {
             return;
         }
         for (int i = 0; i < 4; i++) {
@@ -564,8 +641,9 @@ final class Sculpture {
                 double[][] points = {grid[v][u], inner[v][u], grid[v][w], inner[v][w],
                         grid[v + 1][w], inner[v + 1][w], grid[v + 1][u], inner[v + 1][u]};
                 if (lean) {
-                    flatten(points, 0);
-                    flatten(points, 1);
+                    double flat = coarse > 0 ? 3 * FLAT : FLAT;
+                    flatten(points, 0, flat);
+                    flatten(points, 1, flat);
                 }
                 double[][] a = {points[0], points[1]};
                 double[][] b = {points[2], points[3]};
@@ -660,6 +738,15 @@ final class Sculpture {
 
     /** 折れ線に沿う管。半径は節ごとに決める。 */
     Sculpture tube(Finish finish, int sides, double[] radii, double[]... path) {
+        if (coarse > 0) {
+            double most = java.util.Arrays.stream(radii).max().orElse(0);
+            double[][] fine = path;
+            int[] kept = keep(path.length, false, i -> distance(fine[i], fine[i + 1]));
+            path = pick(fine, kept);
+            double[] all = radii;
+            radii = java.util.Arrays.stream(kept).mapToDouble(i -> all[i]).toArray();
+            sides = Math.min(sides, most < coarse / 3 ? 3 : most < coarse ? 4 : 6);
+        }
         if (lean) {
             return hose(finish, rings(sides, radii, path, false), path[0],
                     0.3 * java.util.Arrays.stream(radii).max().orElse(1), false);
@@ -669,6 +756,12 @@ final class Sculpture {
 
     /** 閉じた輪になる管。 */
     Sculpture loop(Finish finish, int sides, double radius, double[]... path) {
+        if (coarse > 0) {
+            double[][] fine = path;
+            path = pick(fine, keep(path.length, true,
+                    i -> distance(fine[i], fine[(i + 1) % fine.length])));
+            sides = Math.min(sides, radius < coarse / 3 ? 3 : 4);
+        }
         double[] radii = new double[path.length];
         java.util.Arrays.fill(radii, radius);
         if (lean) {

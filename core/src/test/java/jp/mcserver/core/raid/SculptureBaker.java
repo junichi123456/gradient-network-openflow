@@ -435,11 +435,23 @@ final class SculptureBaker {
     private static final int[][] SHEETS = {{128, 128}, {256, 256}, {512, 512}, {1024, 1024},
             {2048, 2048}, {2048, 4096}};
 
+    private boolean narrow;
+
+    /** 絵の横を1024までにする。ほかの絵の隙間へ入るので、まとめた絵を大きくせずに足せる。 */
+    SculptureBaker narrow() {
+        narrow = true;
+        return this;
+    }
+
+    private int[][] sheets() {
+        return narrow ? new int[][] {{1024, 1024}, {1024, 2048}, {1024, 4096}} : SHEETS;
+    }
+
     /** 背の高い順に棚へ並べる。入らなければ1段大きい絵でやり直す。 */
-    private static int[] pack(List<Panel> panels) {
+    private int[] pack(List<Panel> panels) {
         List<Panel> ordered = new ArrayList<>(panels);
         ordered.sort((a, b) -> b.height != a.height ? b.height - a.height : b.width - a.width);
-        for (int[] sheet : SHEETS) {
+        for (int[] sheet : sheets()) {
             int size = sheet[0];
             int x = PADDING;
             int y = PADDING;

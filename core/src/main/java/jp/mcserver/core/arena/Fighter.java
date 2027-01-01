@@ -58,6 +58,13 @@ public final class Fighter {
     public Move move;
     public Input inp = new Input(), old = new Input();
     public int[] buf = new int[Input.COUNT];
+    /** 先行入力。十字キーの強攻撃と、最小のジャンプ。 */
+    private int strongT, strongX, strongY, hopT;
+    /** いまの踏み切りが、最小のジャンプのものか。 */
+    private boolean hopping;
+    /** 攻撃・必殺技を押したときの向き。 */
+    private final double[] saidX = new double[Input.COUNT], saidY = new double[Input.COUNT];
+    private static final int LATE = 3;
     public Pend pend;
     public Stat stat = new Stat();
     public Fighter victim;
@@ -100,7 +107,68 @@ public final class Fighter {
 
     boolean pressedAny(Input i, Input o) {
         for (int k = 0; k < Input.COUNT; k++) if (i.k[k] && !o.k[k]) return true;
+        return i.hop && !o.hop || strongPressed(i, o);
+    }
+
+    private static boolean strongPressed(Input i, Input o) {
+        return i.tx != 0 && i.tx != o.tx || i.ty != 0 && i.ty != o.ty;
+    }
+
+    private boolean takeStrong() {
+        boolean on = strongT > 0;
+        strongT = 0;
+        return on;
+    }
+
+    /** ボタンの先行入力が働く時点の向き。スティックをもう戻していたら、押したときの向きを使う。 */
+    private double sayX(int k) {
+        return inp.assist && Calc.hypot(inp.x, inp.y) < .3 ? saidX[k] : inp.x;
+    }
+
+    private double sayY(int k) {
+        return inp.assist && Calc.hypot(inp.x, inp.y) < .3 ? saidY[k] : inp.y;
+    }
+
+    /** 最小のジャンプの初速。空中Nの攻撃判定がちょうど出きる高さにする。 */
+    public double hopSpeed() {
+        int last = 0;
+        for (HitBox h : MoveTable.MOVES[chr].get("nair").hits) last = Math.max(last, h.b);
+        return (last + 4) * c.grav / 2;
+    }
+
+    private void hop() {
+        hopT = 0;
+        enter(State.SQUAT);
+        hopping = true;
+    }
+
+    /**
+     * 出したばかりの技を、ほんの少し遅れて届いた入力に合わせて出し直す。同時に押したつもりでも
+     * 数コマずれるため。
+     */
+    private boolean amend(Input i) {
+        if (!i.assist || sf > LATE) return false;
+        if (hopT > 0 && ground != null && !move.special && move.chargeMax == 0) {
+            buf[Input.ATTACK] = 7;
+            hop();
+            return true;
+        }
+        boolean aimed = Math.abs(i.x) > .4 || Math.abs(i.y) > .5;
+        if (aimed && "nspecial".equals(move.id)) return special();
+        if (aimed && "jab".equals(move.id)) {
+            tilt(i.x, i.y);
+            return true;
+        }
         return false;
+    }
+
+    private void tilt(double x, double y) {
+        if (y > .5) start("utilt");
+        else if (y < -.5) start("dtilt");
+        else {
+            face = Calc.sgn(x);
+            start("ftilt");
+        }
     }
 
     public void feed(Input i) {
@@ -108,7 +176,20 @@ public final class Fighter {
         inp = i;
         for (int k = 0; k < Input.COUNT; k++) {
             if (buf[k] > 0) buf[k]--;
-            if (i.k[k] && !old.k[k]) buf[k] = 7;
+            if (i.k[k] && !old.k[k]) {
+                buf[k] = 7;
+                saidX[k] = i.x;
+                saidY[k] = i.y;
+            }
+        }
+        if (hopT > 0) hopT--;
+        if (i.hop && !old.hop) hopT = 7;
+        if (strongT > 0) strongT--;
+        if (strongPressed(i, old)) { // 斜めに触れたときは、あとから押した方を採る
+            boolean side = i.tx != 0 && i.tx != old.tx;
+            strongT = 7;
+            strongX = side ? i.tx : 0;
+            strongY = side ? 0 : i.ty;
         }
         if (i.tapJump) { // 上キーでのジャンプは 3F 待ち、同時押しの「上＋必殺」「上＋攻撃」を優先する
             if (i.y > .6 && old.y <= .6) tapT = 3;
@@ -145,23 +226,23 @@ public final class Fighter {
     }
 
     boolean special() {
-        var i = inp;
-        if (i.y > .5) {
+        double x = sayX(Input.SPECIAL), y = sayY(Input.SPECIAL);
+        if (y > .5) {
             if (freshDJ > 0) jumps++;
             start("uspecial");
             return true;
         }
-        if (i.y < -.5) {
+        if (y < -.5) {
             start("dspecial");
             return true;
         }
-        if (Math.abs(i.x) > .4) {
+        if (Math.abs(x) > .4) {
             if (sideUsed) return false;
-            face = Calc.sgn(i.x);
+            face = Calc.sgn(x);
             start("sspecial");
             return true;
         }
-        if (Math.abs(i.x) > .2) face = Calc.sgn(i.x);
+        if (Math.abs(x) > .2) face = Calc.sgn(x);
         start("nspecial");
         return true;
     }
@@ -170,6 +251,14 @@ public final class Fighter {
         var i = inp;
         if (buf[Input.SPECIAL] > 0 && special()) {
             buf[Input.SPECIAL] = 0;
+            return true;
+        }
+        if (hopT > 0) {
+            hop();
+            return true;
+        }
+        if (takeStrong()) {
+            tilt(strongX, strongY);
             return true;
         }
         if (take(Input.GRAB)) {
@@ -190,17 +279,15 @@ public final class Fighter {
             return true;
         }
         if (take(Input.ATTACK)) {
-            if (i.y > .5) start("utilt");
-            else if (i.y < -.5) start("dtilt");
-            else if (state == State.RUN && sf > 12) start("dash");
-            else if (Math.abs(i.x) > .4) {
-                face = Calc.sgn(i.x);
-                start("ftilt");
-            } else start("jab");
+            double x = sayX(Input.ATTACK), y = sayY(Input.ATTACK);
+            if (Math.abs(y) <= .5 && state == State.RUN && sf > 12) start("dash");
+            else if (Math.abs(x) > .4 || Math.abs(y) > .5) tilt(x, y);
+            else start("jab");
             return true;
         }
         if (take(Input.JUMP)) {
             enter(State.SQUAT);
+            hopping = false;
             return true;
         }
         return false;
@@ -212,11 +299,13 @@ public final class Fighter {
             buf[Input.SPECIAL] = 0;
             return true;
         }
-        if (buf[Input.ATTACK] > 0 || buf[Input.SMASH] > 0) {
-            buf[Input.ATTACK] = buf[Input.SMASH] = 0;
-            double fx = i.x * face;
-            if (i.y > .5) start("uair");
-            else if (i.y < -.5) start("dair");
+        boolean strong = strongT > 0;
+        if (strong || buf[Input.ATTACK] > 0 || buf[Input.SMASH] > 0) {
+            int k = buf[Input.ATTACK] > 0 ? Input.ATTACK : Input.SMASH;
+            double fx = (strong ? strongX : sayX(k)) * face, y = strong ? strongY : sayY(k);
+            strongT = buf[Input.ATTACK] = buf[Input.SMASH] = 0;
+            if (y > .5) start("uair");
+            else if (y < -.5) start("dair");
             else if (fx > .4) start("fair");
             else if (fx < -.4) start("bair");
             else start("nair");
@@ -342,16 +431,17 @@ public final class Fighter {
                 break;
             case State.SQUAT:
                 if (buf[Input.SPECIAL] > 0 && i.y > .5 && special()) buf[Input.SPECIAL] = 0;
-                else if (i.y > .5 && buf[Input.SMASH] > 0) {
+                else if (!hopping && i.y > .5 && buf[Input.SMASH] > 0) {
                     buf[Input.SMASH] = 0;
                     start("usmash");
-                } else if (i.y > .5 && buf[Input.ATTACK] > 0) {
+                } else if (!hopping && i.y > .5 && buf[Input.ATTACK] > 0) {
                     buf[Input.ATTACK] = 0;
                     start("utilt");
                 } else if (sf >= 4) {
                     boolean held = i.k[Input.JUMP] || (i.tapJump && i.y > .6);
                     ground = null;
-                    vy = held ? c.jump : c.jump * .7;
+                    vy = hopping ? hopSpeed() : held ? c.jump : c.jump * .7;
+                    if (hopping) vx *= .5;
                     vx = Calc.clamp(vx, -c.airs * 1.15, c.airs * 1.15);
                     enter(State.AIR);
                     emit("jump");
@@ -392,6 +482,9 @@ public final class Fighter {
                 else if (buf[Input.JUMP] > 0) {
                     buf[Input.JUMP] = 0;
                     enter(State.SQUAT);
+                    hopping = false;
+                } else if (hopT > 0) {
+                    hop();
                 } else if (buf[Input.GRAB] > 0 || buf[Input.ATTACK] > 0) {
                     buf[Input.GRAB] = buf[Input.ATTACK] = 0;
                     enter(State.GRAB);
@@ -462,6 +555,8 @@ public final class Fighter {
                                     || i.y != 0
                                     || buf[Input.JUMP] > 0
                                     || buf[Input.ATTACK] > 0
+                                    || strongT > 0
+                                    || hopT > 0
                                     || buf[Input.SHIELD] > 0;
                     if (sf > 22 && (any || sf > 70)) {
                         if (Math.abs(i.x) > .5) {
@@ -515,7 +610,11 @@ public final class Fighter {
                         v.mash += pressedAny(v.inp, v.old) ? 6 : 1;
                         char d = '\0';
                         if (sf > 8) {
-                            if (i.y > .6) d = 'u';
+                            if (strongT > 0) {
+                                d = strongY > 0 ? 'u' : strongY < 0 ? 'd'
+                                        : strongX * face > 0 ? 'f' : 'b';
+                                strongT = 0;
+                            } else if (i.y > .6) d = 'u';
                             else if (i.y < -.6) d = 'd';
                             else if (i.x * face > .5) d = 'f';
                             else if (i.x * face < -.5) d = 'b';
@@ -565,7 +664,8 @@ public final class Fighter {
                 vx = vy = 0;
                 y = Math.max(6.9, y - .06);
                 inv = 2;
-                if (sf > 40 && (sf > 240 || i.x != 0 || i.y != 0 || Calc.any(i.k))) {
+                if (sf > 40 && (sf > 240 || i.x != 0 || i.y != 0 || Calc.any(i.k)
+                        || i.hop || i.tx != 0 || i.ty != 0)) {
                     enter(State.AIR);
                     inv = 100;
                 }
@@ -578,6 +678,7 @@ public final class Fighter {
     }
 
     void attackStep(Input i) {
+        if (amend(i)) return;
         var m = move;
         grav = true;
         fric = m.slide != 0 ? 0 : .012;
@@ -812,15 +913,15 @@ public final class Fighter {
         vx = vy = kx = ky = 0;
         face = -e;
         if (sf < 9) return;
-        if (buf[Input.JUMP] > 0) {
-            buf[Input.JUMP] = 0;
+        if (buf[Input.JUMP] > 0 || hopT > 0) {
+            buf[Input.JUMP] = hopT = 0;
             ledgeCd = 26;
             enter(State.AIR);
             vy = c.jump * 1.02;
             vx = -e * .07;
             emit("jump");
-        } else if (buf[Input.ATTACK] > 0 || buf[Input.SMASH] > 0) {
-            buf[Input.ATTACK] = buf[Input.SMASH] = 0;
+        } else if (strongT > 0 || buf[Input.ATTACK] > 0 || buf[Input.SMASH] > 0) {
+            strongT = buf[Input.ATTACK] = buf[Input.SMASH] = 0;
             ledgeCd = 26;
             enter(State.CLIMB);
             climbAtk = true;

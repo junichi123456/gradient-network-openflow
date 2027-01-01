@@ -5,6 +5,12 @@ public final class Input {
     public double x, y;
     public boolean[] k = new boolean[6];
     public boolean tapJump, flick;
+    /** 強攻撃の向き。十字キーから入る。0 は押していない。 */
+    public int tx, ty;
+    /** 最小のジャンプ。 */
+    public boolean hop;
+    /** 人の操作か。向きとボタンの数コマのずれを補う。元のゲームには無い。 */
+    public boolean assist;
 
     /** ボタンの番号。 */
     public static final int JUMP = 0,

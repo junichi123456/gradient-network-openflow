@@ -559,7 +559,6 @@ final class Bout {
                 }
                 ItemDisplay e = entry.getValue();
                 it.remove();
-                e.setInterpolationDuration(0);
                 Body.hide(e);
                 spare.add(e);
                 if (phase == Phase.PLAY) {

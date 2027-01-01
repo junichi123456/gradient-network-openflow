@@ -332,7 +332,7 @@ final class Seat {
     private boolean menuKey(KeyInput.Key key) {
         if (binding >= 0) {
             if (bindWait <= 0) {
-                boolean done = keys.bind(binding, key);
+                boolean done = binding < Input.COUNT && keys.bind(binding, key);
                 endBinding(done);
             }
             return true;

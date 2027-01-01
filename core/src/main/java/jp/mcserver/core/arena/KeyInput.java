@@ -116,6 +116,7 @@ public final class KeyInput {
     /** いまの状態を1コマぶんとして読む。1回の届けの終わりに {@link #settle} を呼ぶ。 */
     public Input read() {
         Input i = new Input();
+        i.assist = true;
         i.x = (right || rightTap ? 1 : 0) - (left || leftTap ? 1 : 0);
         i.y = up || upTap ? 1 : down || downTap ? -1 : 0;
         i.tapJump = tapJump && i.y > 0;

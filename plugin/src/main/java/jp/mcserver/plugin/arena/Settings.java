@@ -65,11 +65,20 @@ final class Settings {
                 keys.reset();
             }
         }
-        for (int k = 0; k < Input.COUNT; k++) {
-            List<Integer> buttons = yaml.getIntegerList("pad." + k);
-            if (!buttons.isEmpty()) {
-                pad.assign(k, buttons.stream().mapToInt(Integer::intValue).toArray());
+        pad.flickSmash = yaml.getBoolean("flick-smash");
+        // 最小のジャンプができる前に書かれた設定。LB がスマッシュのままなら、新しい使い方へ移す
+        boolean old = yaml.contains("pad.0") && !yaml.contains("pad." + PadInput.HOP);
+        boolean moved = old && yaml.getIntegerList("pad." + Input.SMASH).equals(List.of(4));
+        for (int k = 0; k < PadInput.COUNT; k++) {
+            if (yaml.contains("pad." + k)) {
+                pad.assign(k, yaml.getIntegerList("pad." + k).stream()
+                        .mapToInt(Integer::intValue).toArray());
             }
+        }
+        if (moved) {
+            pad.assign(Input.SMASH, new int[0]);
+        } else if (old) {
+            pad.assign(PadInput.HOP, new int[0]);
         }
     }
 
@@ -84,9 +93,12 @@ final class Settings {
         yaml.set("info", info);
         yaml.set("code", code);
         yaml.set("tap-jump", keys.tapJump);
+        yaml.set("flick-smash", pad.flickSmash);
         String[] names = new String[Input.COUNT];
         for (int k = 0; k < Input.COUNT; k++) {
             names[k] = keys.keyOf(k).name();
+        }
+        for (int k = 0; k < PadInput.COUNT; k++) {
             yaml.set("pad." + k, Arrays.stream(pad.buttonsOf(k)).boxed().toList());
         }
         yaml.set("keys", List.of(names));

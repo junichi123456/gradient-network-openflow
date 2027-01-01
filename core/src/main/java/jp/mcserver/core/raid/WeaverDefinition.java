@@ -80,6 +80,8 @@ public final class WeaverDefinition {
     // ------------------------------------------------------------ 骨格に属さない描いたもの
 
     public static final int STAR_MODEL = 6041;
+    /** 遠くから見る、面を減らした体のモデルの番号。元の番号に足す。 */
+    public static final int AFAR = 100;
     public static final int MOON_MODEL = 6042;
     /** スポットライトで体を覆う糸。 */
     public static final int COCOON_MODEL = 6043;

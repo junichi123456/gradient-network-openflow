@@ -75,6 +75,7 @@ public final class ModelPack {
                 weaver(root, only);
             }
             sky(root, only);
+            weaverAfar(root, only);
             Files.writeString(items.resolve("paper.json"), dispatch(only), StandardCharsets.UTF_8);
             return;
         }
@@ -109,6 +110,7 @@ public final class ModelPack {
         shades(root, dispatch);
         weaver(root, dispatch);
         sky(root, dispatch);
+        weaverAfar(root, dispatch);
         AttirePack.write(root, "");
 
         Files.writeString(items.resolve("paper.json"), dispatch(dispatch),
@@ -229,6 +231,24 @@ public final class ModelPack {
 
     /** 綻びの織女。見た目だけを先に作るため、骨格から直接書き出す。 */
     private static void weaver(Path root, Map<Integer, String> dispatch) throws IOException {
+        weaver(root, dispatch, WeaverDefinition.ID, 0, 0);
+    }
+
+    /**
+     * 闘技場で使う、面を減らした織女。カメラがいつも遠く、体も小さいので、同じ面の数は要らない。
+     * クライアントは面を毎フレーム1枚ずつ積み直すため、面の数がそのまま重さになる。
+     * 絵も細かさを4割に落とす。道具の絵を1枚に並べた大きさが倍の段へ上がると、
+     * 軽くした分よりビデオメモリの負担のほうが大きくなる（{@link AtlasCheck}）。
+     */
+    private static void weaverAfar(Path root, Map<Integer, String> dispatch) throws IOException {
+        weaver(root, dispatch, WeaverDefinition.ID + "_afar", WeaverDefinition.AFAR, AFAR_CELL);
+    }
+
+    /** 闘技場の織女の、マスの大きさ（単位）。画面では数画素にあたる。 */
+    private static final double AFAR_CELL = 3.5;
+
+    private static void weaver(Path root, Map<Integer, String> dispatch, String folder, int shift, double cell)
+            throws IOException {
         WeaverDefinition.useAuthoredModels(true);
         Map<String, String> names = new java.util.HashMap<>(Map.of("胴", "torso", "頭", "head", "蜘蛛の胴", "abdomen",
                 "右腕", "arm_right", "右前腕", "forearm_right", "左腕", "arm_left", "左前腕", "forearm_left",
@@ -240,17 +260,25 @@ public final class ModelPack {
             names.put(limb, "leg" + (i + 1));
             names.put(limb + "先", "leg" + (i + 1) + "_tip");
         }
-        Path models = root.resolve("assets/minecraft/models/" + WeaverDefinition.ID);
-        SculptureBaker baker = new SculptureBaker("item/" + WeaverDefinition.ID + "/sculpt");
+        Path models = root.resolve("assets/minecraft/models/" + folder);
+        SculptureBaker baker = new SculptureBaker("item/" + folder + "/sculpt");
+        if (cell > 0) {
+            baker.narrow();
+        }
         Rig rig = WeaverDefinition.rig();
         for (Skeleton.Placement at : Skeleton.placements(rig, WeaverDefinition.idle(), 0)) {
             Rig.Part part = rig.part(at.part());
             String file = names.get(at.part());
-            baker.add(models.resolve(file + ".json"), at.part() + " / ID " + part.modelId(),
-                    WeaverSculpture.of(at.part()),
+            int id = part.modelId() + shift;
+            int density = WeaverSculpture.density(at.part());
+            // 顔と手は、同じ大きさのマスでは形が残らないので、少し細かくする。裂けた金の衣は元のまま
+            double grain = at.part().startsWith("金衣") ? 0
+                    : at.part().equals("頭") || at.part().endsWith("前腕") ? cell * 0.8 : cell;
+            baker.add(models.resolve(file + ".json"), at.part() + " / ID " + id,
+                    WeaverSculpture.of(at.part(), grain),
                     part.appearance().modelScale() / WeaverDefinition.size(at.part()),
-                    at.rotationDeg(), WeaverSculpture.density(at.part()));
-            dispatch.put(part.modelId(), WeaverDefinition.ID + "/" + file);
+                    at.rotationDeg(), cell > 0 ? Math.ceilDiv(density * 2, 5) : density);
+            dispatch.put(id, folder + "/" + file);
         }
         baker.write(root.resolve("assets/minecraft/textures"));
     }

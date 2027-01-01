@@ -5,13 +5,15 @@ import java.util.stream.Collectors;
 import jp.mcserver.core.arena.Fighter;
 import jp.mcserver.core.arena.FighterType;
 import jp.mcserver.core.arena.Input;
+import jp.mcserver.core.arena.PadInput;
 import jp.mcserver.core.arena.Practice;
 
 /** メニューの中身。 */
 final class Pages {
 
     private static final String[] ACTIONS =
-            {"ジャンプ", "攻撃", "必殺技", "ガード", "スマッシュ", "つかみ"};
+            {"ジャンプ", "攻撃", "必殺技", "ガード", "スマッシュ", "つかみ",
+                    "小さくジャンプ"};
     private static final String[] BUTTONS = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "BACK",
             "START", "L3", "R3"};
     private static final int PLAYABLE = FighterType.ALL.length;
@@ -101,16 +103,18 @@ final class Pages {
     }
 
     private static String pad(Seat seat, int action) {
-        return Arrays.stream(seat.settings.pad.buttonsOf(action))
+        String own = Arrays.stream(seat.settings.pad.buttonsOf(action))
                 .mapToObj(b -> b < BUTTONS.length ? BUTTONS[b] : "ボタン" + (b + 1))
                 .collect(Collectors.joining("・"));
+        return action == Input.SMASH ? "右スティック" + (own.isEmpty() ? "" : "・" + own)
+                : own.isEmpty() ? "なし" : own;
     }
 
     private static String bound(Seat seat, int action, boolean waiting) {
         if (waiting) {
             return "割り当てるキーかボタンを押してください";
         }
-        return seat.keys.keyOf(action).label + "  ／  " + pad(seat, action);
+        return (action == PadInput.HOP ? "—" : seat.keys.keyOf(action).label) + "  ／  " + pad(seat, action);
     }
 
     /**
@@ -123,6 +127,7 @@ final class Pages {
         Menu menu = new Menu(first ? "FALLEN ARENA へようこそ — 操作を決めてください" : "操作の設定");
         menu.note("移動 A・D　　上入力 W　　下入力・しゃがむ S");
         menu.note("上下左右と組み合わせると、別の技になります");
+        menu.note("コントローラー: 十字キーはその向きの強攻撃。小さくジャンプ＋攻撃で、その場に近い空中攻撃");
         if (first) {
             menu.go("この操作で練習をはじめる", () -> {
                 seat.settings.ready = true;
@@ -132,7 +137,7 @@ final class Pages {
         } else {
             menu.back(() -> seat.open(main(module, seat).at(5)));
         }
-        for (int k = 0; k < Input.COUNT; k++) {
+        for (int k = 0; k < PadInput.COUNT; k++) {
             int action = k;
             menu.go(ACTIONS[k], () -> bound(seat, action, waiting[0] == action), () -> {
                 waiting[0] = action;
@@ -141,6 +146,8 @@ final class Pages {
         }
         menu.pick("W でもジャンプ", () -> yes(seat.keys.tapJump),
                 by -> seat.keys.tapJump = !seat.keys.tapJump);
+        menu.pick("スティックを弾いて攻撃でスマッシュ", () -> yes(seat.settings.pad.flickSmash),
+                by -> seat.settings.pad.flickSmash = !seat.settings.pad.flickSmash);
         menu.go("初めの設定に戻す", () -> {
             seat.keys.reset();
             seat.settings.pad.reset();
