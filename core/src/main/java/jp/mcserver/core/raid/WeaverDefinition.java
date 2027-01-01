@@ -59,9 +59,9 @@ public final class WeaverDefinition {
 
     public static RaidSpecies boss() {
         return new RaidSpecies(ID, "綻びの織女", BASE_HEALTH, rig(), List.of(
-                phase(0, 100, "張られた糸を、あとから星が走る。光った糸から離れろ"),
-                phase(1, 66, "糸が増え、遅い月が加わる。星は交わる糸へ乗り移る"),
-                phase(2, 33, "星と月が同時に走る。糸の無い所を先に見つけろ")));
+                phase(0, 100, "糸が張られた1秒後に、星が走る。月は絶えず彼女のまわりを巡る"),
+                phase(1, 66, "糸と星が1本ずつ増え、遅い月も糸を渡る。星は交わる糸へ乗り移る"),
+                phase(2, 33, "糸と星がさらに1本ずつ増える。糸の無い所を先に見つけろ")));
     }
 
     private static RaidSpecies.Phase phase(int form, int threshold, String gimmick) {
@@ -73,7 +73,7 @@ public final class WeaverDefinition {
             }
         }
         return new RaidSpecies.Phase(FORMS.get(form), threshold, motions, gimmick, null,
-                new RaidSpecies.Behavior(WeaverRite.RUN_TICKS, WALK_TICKS, speed(form), idle(), glide(form)),
+                new RaidSpecies.Behavior(WeaverRite.LAY_TICKS, WALK_TICKS, speed(form), idle(), glide(form)),
                 rig());
     }
 

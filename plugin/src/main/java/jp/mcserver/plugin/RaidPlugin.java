@@ -17,6 +17,7 @@ import jp.mcserver.core.raid.RaidDrop;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
@@ -54,6 +55,9 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
 
     /** 狂王が戦場に置くブロックの台帳。 */
     private final FieldBlocks fieldBlocks = new FieldBlocks(this);
+
+    /** 会場を最初の姿へ戻す係。 */
+    private final ArenaField arenaField = new ArenaField(this);
 
     /** 参加した人へ配るリソースパック。 */
     private final RaidPack pack = new RaidPack(this);
@@ -129,6 +133,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         // 会場でログアウトした人が元の場所へ戻れるよう、あれば先に読み込んでおく
         RaidArena.preload(this);
         fieldBlocks.recover();
+        arenaField.enable();
         host.start();
         // 個体のモデル。jar と同じ中身のパックを、参加した人へ配る
         pack.enable();
@@ -196,6 +201,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                     pack.warnIfMissing(player);
                 }
                 String species = args.length > 1 ? args[1] : "knight";
+                clearArena(player);
                 switch (species) {
                     case "king" -> {
                         // 地形を作り変えるため、会場では床の真ん中に合わせる
@@ -609,6 +615,41 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
      */
     void adopt(RaidBoss boss) {
         active.add(boss);
+    }
+
+    /** {@code /raid spawn} の前に、会場なら最初の姿へ戻す。ふつうのワールドには触らない。 */
+    private void clearArena(Player player) {
+        if (!RaidArena.isArena(player.getLocation())) {
+            return;
+        }
+        if (host.fighting()) {
+            player.sendMessage("§7開催中のため、会場は初期化せずに出します");
+            return;
+        }
+        ArenaField.Report report = prepareField(player.getWorld(), 0);
+        player.sendMessage(report.clean() ? "§7会場は最初の姿のままです"
+                : "§7会場を初期化しました（" + report + "）");
+    }
+
+    /**
+     * 会場を最初の姿へ戻す（§12.1）。個体を出す前に必ず通す。
+     *
+     * <p>会場に残っている前の個体も片付ける。
+     *
+     * @param spare これより新しい落下物は残す（tick）
+     */
+    ArenaField.Report prepareField(World world, int spare) {
+        for (RaidBoss boss : List.copyOf(active)) {
+            if (boss instanceof RaidBossBase base && world.equals(base.location().getWorld())) {
+                retire(boss);
+            }
+        }
+        fieldBlocks.restore(world);
+        ArenaField.Report report = arenaField.reset(world, spare);
+        if (!report.clean()) {
+            getLogger().info("会場を初期化しました（" + report + "）");
+        }
+        return report;
     }
 
     /** 個体を片付ける。討伐以外の終わり方（時間切れ・全滅）で使う。 */

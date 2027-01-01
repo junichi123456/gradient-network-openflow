@@ -8,10 +8,10 @@ package jp.mcserver.core.raid;
 public enum Eminence {
 
     SUNLIGHT("サンライトエミナンス", Role.LAY, 20, 14),
-    TWILIGHT("トワイライトエミナンス", Role.LAY, 16, 14),
-    NIGHTLIGHT("ナイトライトエミナンス", Role.LAY, 16, 14),
+    TWILIGHT("トワイライトエミナンス", Role.LAY, 20, 14),
+    NIGHTLIGHT("ナイトライトエミナンス", Role.LAY, 20, 14),
     DAYLIGHT("デイライトエミナンス", Role.LAY, 20, 14),
-    STARLIGHT("スターライトエミナンス", Role.RUN, 24, 12),
+    STARLIGHT("スターライトエミナンス", Role.RUN, 20, 12),
     MOONLIGHT("ムーンライトエミナンス", Role.RUN, 30, 12),
     SPOTLIGHT("スポットライトエミナンス", Role.LURE, 8, 28);
 
@@ -53,14 +53,12 @@ public enum Eminence {
         return release + recover;
     }
 
-    /** 1回に張る糸、または走らせる星・月の数。 */
+    /** 1回に張る糸、または走らせる星・月の数。糸と星は、段階が進むたびに1本ずつ増える。 */
     public int count(int form) {
         return switch (this) {
-            // 3秒ごとに張り足されるので、第三形態でも本数は増やさない
-            case SUNLIGHT, DAYLIGHT -> form == 0 ? 5 : 7;
-            case TWILIGHT, NIGHTLIGHT -> 2;
-            case STARLIGHT -> 2 + form;
-            case MOONLIGHT -> form == 2 ? 2 : 1;
+            case SUNLIGHT, DAYLIGHT, TWILIGHT, NIGHTLIGHT -> 5 + form;
+            case STARLIGHT -> 4 + form;
+            case MOONLIGHT -> 1;
             case SPOTLIGHT -> 0;
         };
     }

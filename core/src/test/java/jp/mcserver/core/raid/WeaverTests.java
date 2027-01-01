@@ -29,6 +29,7 @@ public final class WeaverTests {
         gestures(check);
         looms(check);
         rites(check);
+        orbit(check);
         species(check);
     }
 
@@ -235,6 +236,12 @@ public final class WeaverTests {
         boolean hopped = true;
         int hops = 0;
         int launches = 0;
+        int stars = 0;
+        int asked = 0;
+        int swept = 0;
+        int safe = 0;
+        int souls = 0;
+        boolean every = true;
         for (int round = 0; round < 1500; round++) {
             int form = round % 3;
             Loom loom = new Loom(random);
@@ -272,6 +279,8 @@ public final class WeaverTests {
                 Eminence skill = kind == Luminary.Kind.STAR ? Eminence.STARLIGHT : Eminence.MOONLIGHT;
                 List<Luminary> out = loom.launch(kind, skill.count(form), form > 0, FIELD, targets);
                 launches += out.size();
+                stars += kind == Luminary.Kind.STAR ? out.size() : 0;
+                asked += kind == Luminary.Kind.STAR ? skill.count(form) : 0;
                 for (Luminary each : out) {
                     if (each.strands().size() > 1) {
                         hops++;
@@ -289,7 +298,25 @@ public final class WeaverTests {
                     refuge &= used.add(id);
                 }
             }
+            // 段階の変わりめ。残っている糸のすべてを星が走る
+            int left = loom.idle().size();
+            swept += left;
+            every &= loom.sweep().size() == left && loom.idle().isEmpty();
+            for (Loom.Target each : targets) {
+                souls++;
+                safe += Loom.refuge(each.feet(), loom.running(), FIELD) != null ? 1 : 0;
+            }
         }
+        check.accept("織女の糸は1回に 5・6・7本、星は 4・5・6個", List.of(Eminence.SUNLIGHT, Eminence.TWILIGHT,
+                Eminence.NIGHTLIGHT, Eminence.DAYLIGHT).stream().allMatch(each -> each.count(0) == 5
+                        && each.count(1) == 6 && each.count(2) == 7)
+                && Eminence.STARLIGHT.count(0) == 4 && Eminence.STARLIGHT.count(1) == 5
+                && Eminence.STARLIGHT.count(2) == 6 && Eminence.MOONLIGHT.count(2) == 1);
+        double full = 100.0 * stars / asked;
+        check.accept("星は逃げ場を残したうえで、決まった数のほぼすべてが走る（" + String.format("%.1f", full) + "%）", full >= 95);
+        check.accept("段階が変わると、残っているすべての糸を星が走る（平均 " + String.format("%.1f", swept / 1500.0) + "本）", every);
+        double clear = 100.0 * safe / souls;
+        check.accept("すべての糸を星が走るときも、9割以上の人に逃げ場がある（" + String.format("%.0f", clear) + "%）", clear >= 90);
         check.accept("織女の糸は、技ごとに決まった本数が張られる", counts);
         check.accept("織女の糸は、上から・下から・水平・垂直の向きどおりに張られる", shapes);
         check.accept("人の足元に立つ斜めの糸は、1回につき1人1本まで", aimed);
@@ -313,10 +340,10 @@ public final class WeaverTests {
             star.step();
             ran++;
         }
-        check.accept("星は24tickの予告のあとに走り出す（" + (still - 1) + "）", still - 1 == 24);
+        check.accept("星は1秒（20tick）の予告のあとに走り出す（" + (still - 1) + "）", still - 1 == 20);
         check.accept("星は毎秒30ブロックで走る（14ブロックを " + ran + "tick）", ran == 10);
         loom.tick();
-        check.accept("星が走り終えた糸は消える", loom.strands().size() == 1 && loom.running().isEmpty());
+        check.accept("星が走り終えた糸は消える", loom.strands().size() == 5 && loom.running().isEmpty());
         Luminary moon = loom.launch(Luminary.Kind.MOON, 1, false, FIELD, List.of()).get(0);
         int slow = 0;
         while (!moon.done()) {
@@ -326,7 +353,7 @@ public final class WeaverTests {
         check.accept("月は毎秒4ブロックで進み、人の走り（5.6）より遅い（" + slow + "tick）",
                 Math.abs(slow - 30 - 70) <= 1 && Luminary.Kind.MOON.speed() * 20 < 5.6);
         loom.tick();
-        check.accept("月が渡り終えた糸も消える", loom.strands().isEmpty());
+        check.accept("月が渡り終えた糸も消える", loom.strands().size() == 4);
 
         // 予告が出てから、反応に10tickかかっても、走れば避けられる
         double run = 5.6 / 20;
@@ -337,105 +364,104 @@ public final class WeaverTests {
         }
     }
 
-    /** 実際の流れで回し、2つの拍・連続の割合・弱点の開き方を確かめる。 */
+    /** 実際の流れで回し、拍と数を確かめる。 */
     private static void rites(BiConsumer<String, Boolean> check) {
         for (int form = 0; form < 3; form++) {
             java.util.Random random = new java.util.Random(11 + form);
             WeaverRite rite = new WeaverRite(random);
             Loom loom = new Loom(random);
             rite.restart(WeaverDefinition.PHASE_REST_TICKS);
-            Loom.Target target = new Loom.Target(FIELD.center().plus(new Vec3(5, 0, 0)), new Vec3(0, 0, 1));
             Set<Eminence> seen = new HashSet<>();
-            int[] chains = new int[WeaverRite.CHAIN_LIMIT + 1];
-            int lastLay = -1;
-            int lastRun = -1;
-            int chain = 0;
-            int late = 0;
-            int runs = 0;
-            int empty = 0;
+            int lastOut = -1;
             int lures = 0;
-            int exhausted = 0;
-            boolean laying = true;
-            boolean spaced = true;
-            boolean released = true;
+            int lays = 0;
+            int moons = 0;
+            int stars = 0;
+            int began = -1;
+            boolean steady = true;
+            boolean second = true;
             boolean mixed = false;
-            Map<Eminence, Integer> begun = new java.util.EnumMap<>(Eminence.class);
+            boolean held = true;
             int total = 60_000;
             for (int tick = 0; tick < total; tick++) {
-                loom.running().forEach(Luminary::step);
+                // 人は歩き回る
+                double turn = tick / 90.0;
+                Vec3 feet = FIELD.center().plus(new Vec3(Math.cos(turn) * 9, 0, Math.sin(turn * 0.7) * 9));
+                Loom.Target target = new Loom.Target(feet, new Vec3(0, 0, 1));
+                for (Luminary each : loom.running()) {
+                    boolean waiting = each.at().equals(each.path().get(0));
+                    each.step();
+                    if (each.kind() == Luminary.Kind.STAR && waiting && !each.at().equals(each.path().get(0))) {
+                        second &= tick - began == 21;
+                    }
+                }
                 loom.tick();
-                List<Eminence> now = new java.util.ArrayList<>();
-                for (WeaverRite.Beat beat : rite.tick(form, true, loom.idle().size(), !loom.running().isEmpty())) {
+                for (WeaverRite.Beat beat : rite.tick(form, true)) {
                     Eminence skill = beat.skill();
-                    if (beat.released()) {
-                        // 月の構えは連続の間隔より長いので、発動の時刻が上書きされる。糸を張る技だけで確かめる
-                        released &= skill.role() != Eminence.Role.LAY || tick - begun.get(skill) == skill.release();
-                        if (skill.role() == Eminence.Role.LAY) {
-                            loom.lay(skill, form, FIELD, FIELD.center(), List.of(target));
-                        }
-                        continue;
-                    }
-                    begun.put(skill, tick);
                     seen.add(skill);
-                    switch (skill.role()) {
-                        case LAY -> {
-                            laying &= lastLay < 0 || tick - lastLay == 60;
-                            lastLay = tick;
-                        }
-                        case RUN -> {
-                            int gap = tick - lastRun;
-                            if (lastRun >= 0 && gap >= WeaverRite.RUN_TICKS) {
-                                chains[chain]++;
-                                chain = 0;
-                                late += gap > WeaverRite.RUN_TICKS ? 1 : 0;
-                            } else if (lastRun >= 0) {
-                                late += gap > WeaverRite.CHAIN_TICKS ? 1 : 0;
-                                spaced &= gap >= WeaverRite.CHAIN_TICKS;
-                            }
-                            chain++;
-                            runs++;
-                            lastRun = tick;
-                            now.add(skill);
-                        }
-                        case LURE -> lures++;
+                    if (beat.released() && skill.role() == Eminence.Role.LAY) {
+                        steady &= lastOut < 0 || tick - lastOut == 60;
+                        lastOut = tick;
+                        lays++;
+                        loom.lay(skill, form, FIELD, FIELD.center(), List.of(target));
+                    } else if (!beat.released() && skill.role() == Eminence.Role.RUN) {
+                        steady &= tick == lastOut;
+                        boolean star = skill == Eminence.STARLIGHT;
+                        int out = loom.launch(star ? Luminary.Kind.STAR : Luminary.Kind.MOON, skill.count(form),
+                                form > 0, FIELD, List.of(target)).size();
+                        stars += star ? out : 0;
+                        moons += star ? 0 : out;
+                        began = star ? tick : began;
+                    } else if (!beat.released() && skill == Eminence.SPOTLIGHT) {
+                        lures++;
                     }
                 }
-                for (Eminence skill : now) {
-                    empty += loom.launch(skill == Eminence.STARLIGHT ? Luminary.Kind.STAR : Luminary.Kind.MOON,
-                            skill.count(form), form > 0, FIELD, List.of(target)).isEmpty() ? 1 : 0;
-                }
+                held &= loom.strands().size() <= Loom.capacity(form);
                 mixed |= loom.running().stream().map(Luminary::kind).distinct().count() == 2;
-                exhausted += rite.exhausted() ? 1 : 0;
             }
-            int rounds = java.util.Arrays.stream(chains).sum();
             String name = "織女の第" + (form + 1) + "形態は、";
-            check.accept(name + "糸を張る技がちょうど3秒ごとに出る", laying && released);
-            check.accept(name + "攻撃技が5秒ごと、連続は1.4秒ごとに出る（糸を待って遅れたのは " + late + " / " + runs + "）",
-                    spaced && late * 20 <= runs);
-            check.accept(name + "攻撃技の連続は最大4回で、割合が60%の判定どおり（1〜4回: " + percent(chains, rounds) + "）",
-                    chains[0] == 0 && near(chains[1], rounds, 0.4) && near(chains[2], rounds, 0.24)
-                            && near(chains[3], rounds, 0.144) && near(chains[4], rounds, 0.216));
-            check.accept(name + "4回連続を出し切るたびに、1回だけ手が止まる（" + exhausted + " / " + chains[4] + "）",
-                    Math.abs(exhausted - chains[4]) <= 1);
+            check.accept(name + "糸がちょうど3秒ごとに出て、同時に走る糸が光る", steady && lays > 950);
+            check.accept(name + "星が、糸の出た1秒後に走り出す", second);
+            double each = (double) stars / lays;
+            check.accept(name + "星が1回に " + (4 + form) + " 個走る（平均 " + String.format("%.2f", each) + "）",
+                    each > (4 + form) * 0.95);
+            check.accept(name + "糸の数が上限を超えない", held);
             double every = total / 20.0 / lures;
-            check.accept(name + "スポットライトが出る（" + String.format("%.0f", every) + "秒ごと）", every > 15 && every < 35);
-            check.accept(name + "星も月も出ない空振りが少ない（" + empty + " / " + runs + "）", empty * 50 <= runs);
+            check.accept(name + "スポットライトが出る（" + String.format("%.0f", every) + "秒ごと）", every > 20 && every < 30);
             check.accept(name + "決まった技だけを使う（" + seen.size() + "）", seen.size() == (form == 0 ? 4 : 7)
                     && (form > 0 || !seen.contains(Eminence.MOONLIGHT)));
-            check.accept(name + (form == 0 ? "星だけが走る" : "星と月が同時に走ることがある"), mixed == form > 0);
+            check.accept(name + (form == 0 ? "糸の上は星だけが走る" : "3回に1回、月も糸を渡る（" + moons + " / " + lays + "）"),
+                    mixed == form > 0 && (form == 0 ? moons == 0 : Math.abs(moons * 3.0 / lays - 1) < 0.05));
         }
     }
 
-    private static boolean near(int count, int total, double share) {
-        return Math.abs((double) count / total - share) < 0.06;
-    }
-
-    private static String percent(int[] chains, int rounds) {
-        StringBuilder text = new StringBuilder();
-        for (int i = 1; i < chains.length; i++) {
-            text.append(i == 1 ? "" : "・").append(Math.round(100.0 * chains[i] / rounds)).append('%');
+    /** まわりを巡る月。 */
+    private static void orbit(BiConsumer<String, Boolean> check) {
+        Vec3 feet = new Vec3(10, 64, 20);
+        Orbit orbit = new Orbit(feet);
+        Vec3 start = orbit.at();
+        boolean round = true;
+        Map<Double, Integer> struck = new java.util.TreeMap<>();
+        for (int tick = 1; tick <= 360; tick++) {
+            orbit.step(feet);
+            round &= Math.abs(Math.hypot(orbit.at().x() - 10, orbit.at().z() - 20) - 4) < 1e-9;
+            round &= tick % 120 != 0 || orbit.at().minus(start).length() < 1e-6;
+            round &= tick % 120 != 60 || orbit.at().minus(start).length() > 7.9;
+            for (double far : new double[] {1.5, 2.4, 4, 6, 6.5}) {
+                if (orbit.strikes(far, feet.plus(new Vec3(0, 0, far)), 1.8)) {
+                    struck.merge(far, 1, Integer::sum);
+                }
+            }
         }
-        return text.toString();
+        check.accept("織女の月は、半径4ブロックを6秒で1回転する", round);
+        check.accept("巡る月は、立ち止まった人に1回転で1回だけ当たる", struck.equals(Map.of(2.4, 3, 4.0, 3, 6.0, 3)));
+        check.accept("巡る月は、織女から1.5ブロック以内と6.5ブロック以遠には当たらない",
+                !struck.containsKey(1.5) && !struck.containsKey(6.5));
+        // 織女が動けば、月も付いていく
+        Vec3 moved = feet.plus(new Vec3(5, 0, 0));
+        orbit.step(moved);
+        check.accept("巡る月は、織女が動くと付いていく", Math.abs(orbit.at().minus(moved).length()
+                - Math.hypot(Orbit.RADIUS, Orbit.HEIGHT)) < 1e-9);
     }
 
     private static void species(BiConsumer<String, Boolean> check) {

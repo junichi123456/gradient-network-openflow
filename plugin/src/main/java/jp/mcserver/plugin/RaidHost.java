@@ -169,6 +169,8 @@ final class RaidHost implements Listener {
             return;
         }
         entry.start(day, slot);
+        // 降ろす前に床を整える。穴や前の個体の残りの上へ降ろさないためである
+        plugin.prepareField(world, 0);
         session = new RaidSession(day, slot, RaidArena.center(world),
                 System.currentTimeMillis());
         for (String name : names) {
@@ -193,9 +195,12 @@ final class RaidHost implements Listener {
      * <p><b>高さ3から自由落下して地表面に到達し、常に北向きで出る</b>（会場の取り決め）。
      * 参加人数は戦場の内側にいる者で数えるため、迎え入れたあとに出す。種は
      * {@link #ROTATION} の週替わりで決まる（§12.2）。
+     *
+     * <p>出す直前に会場を最初の姿へ戻す。待つあいだに参加者が落とした品だけは残す。
      */
     private void spawnBoss() {
         World world = session.arena().getWorld();
+        plugin.prepareField(world, RaidArena.SPAWN_DELAY_TICKS + (int) WATCH_INTERVAL);
         String species = soloSpecies != null ? soloSpecies
                 : ROTATION.speciesForWeek(currentWeek());
         RaidBoss boss;
@@ -273,7 +278,7 @@ final class RaidHost implements Listener {
         if (boss != null && !boss.isDead()) {
             plugin.retire(boss);
         }
-        // 地形は変わらないので、片付けるのは落下物だけで足りる（RaidArena.sweep）
+        // 地形とほかの実体は、次に個体を出すときに戻す（ArenaField）
         World world = ended.arena().getWorld();
         if (world != null) {
             int swept = RaidArena.sweep(world);
@@ -301,6 +306,11 @@ final class RaidHost implements Listener {
      */
     boolean isSlotSessionBoss(RaidBoss boss) {
         return session != null && session.slot() >= 1 && session.boss() == boss;
+    }
+
+    /** 開催（単身討伐を含む）の個体が、いま会場で戦っているか。 */
+    boolean fighting() {
+        return session != null && session.running() && session.boss() != null;
     }
 
     /** 進行中セッションの開催日。無ければ今日。 */
@@ -460,6 +470,7 @@ final class RaidHost implements Listener {
         }
         soloSpecies = RaidLoot.speciesOf(permit, plugin);
         permit.setAmount(permit.getAmount() - 1);
+        plugin.prepareField(world, 0);
         session = new RaidSession(today(), 0, RaidArena.center(world),
                 System.currentTimeMillis());
         session.admit(player, RaidArena.entryPoint(world, random));

@@ -38,8 +38,8 @@ import org.bukkit.plugin.Plugin;
  * <p><b>戦場（{@code Stage} の半径30）は安全域の内側に収まる。</b>回旋突進も半径30の
  * 円周を回るため、火に触れずに成立する。余裕は4ブロックである。
  *
- * <p>ブロックの設置と破壊は禁じる。作った側の計画どおりで、地形が変わらないことが
- * 「終了後に再生成する」を軽くしている（変わるのは落下物と実体だけになる）。
+ * <p>ブロックの設置と破壊は禁じる。作った側の計画どおりである。それでもバケツや爆発や
+ * コマンドでは変わりうるため、<b>個体を出すたびに {@link ArenaField} が最初の姿へ戻す。</b>
  */
 final class RaidArena implements Listener {
 
@@ -227,11 +227,9 @@ final class RaidArena implements Listener {
     }
 
     /**
-     * 落下物と余計な実体を片付ける（§12.1 の「終了後に再生成する」）。
+     * 終わったあとの落下物を片付ける。
      *
-     * <p><b>地形は変わらないため、片付けるのは落下物だけで足りる。</b>設置と破壊を
-     * 禁じてあり、火の広がりも {@code doFireTick=false} で止まっている。
-     * ファイルごと作り直す必要があるのは、地形が変わりうる場合である。
+     * <p>地形とほかの実体は、次に個体を出すときに {@link ArenaField} が戻す。
      *
      * @return 片付けた数
      */
@@ -249,8 +247,7 @@ final class RaidArena implements Listener {
     /**
      * 設置を禁じる。
      *
-     * <p>作った側の計画どおりである。地形が変わらないことが、終了後の片付けを
-     * 落下物だけに絞れる根拠になっている。
+     * <p>作った側の計画どおりである。
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent event) {

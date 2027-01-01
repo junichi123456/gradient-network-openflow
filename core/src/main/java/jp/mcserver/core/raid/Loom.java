@@ -22,7 +22,7 @@ public final class Loom {
     /** 水平の糸の高さと、伸びる上限（ブロック）。 */
     public static final double LEVEL = 1.0;
     public static final double REACH = 24;
-    /** 水平の2本が開く角度（度）。 */
+    /** 水平の糸のうち、相手をはさむ2本が開く角度（度）。 */
     public static final double SPREAD_DEGREES = 30;
     /** 斜めの糸の、真上・真下からの傾き（度）。 */
     public static final double TILT_MIN = 20;
@@ -31,6 +31,8 @@ public final class Loom {
     public static final int LIFE_TICKS = 600;
     /** 糸が交わったとみなす近さ（ブロック）。 */
     public static final double CROSSING = 1.0;
+    /** 段階が変わってすべての糸を星が走るときの予告（tick）。数が多いので、ふだんより長く取る。 */
+    public static final int SWEEP_WARN = 30;
     /** 逃げ場とみなす、走る糸からの距離と、人からの距離（ブロック）。 */
     public static final double CLEAR = 3.0;
     public static final double DODGE = 6.0;
@@ -79,8 +81,9 @@ public final class Loom {
             Vec3[] ends = switch (skill) {
                 case SUNLIGHT -> slanted(field, order.get(i % order.size()), targets, i < aimed, true, laid);
                 case DAYLIGHT -> slanted(field, order.get(i % order.size()), targets, i < aimed, false, laid);
-                case TWILIGHT -> level(field, weaver, target, i == 0 ? -1 : 1);
-                case NIGHTLIGHT -> upright(field, target, i);
+                case TWILIGHT -> level(field, weaver, target, i, count);
+                case NIGHTLIGHT -> i < 2 ? upright(field, target, i)
+                        : scattered(field, order.get((i - 1) % order.size()), targets, i - 1 < aimed, laid);
                 default -> throw new IllegalArgumentException("糸を張る技ではない: " + skill);
             };
             Strand strand = new Strand(next++, skill, ends[0], ends[1]);
@@ -104,7 +107,22 @@ public final class Loom {
      */
     private Vec3[] slanted(Field field, Target target, List<Target> all, boolean aimed, boolean falling,
                            List<Strand> laid) {
-        double floor = field.center().y();
+        Vec3 foot = spot(field, target, all, aimed, laid);
+        double turn = random.nextDouble() * 2 * Math.PI;
+        double tilt = Math.toRadians(TILT_MIN + random.nextDouble() * (TILT_MAX - TILT_MIN));
+        double lean = SKY * Math.tan(tilt);
+        Vec3 top = foot.plus(new Vec3(Math.cos(turn) * lean, SKY, Math.sin(turn) * lean));
+        return falling ? new Vec3[] {top, foot} : new Vec3[] {foot, top};
+    }
+
+    /** 床から上へ伸びる垂直の糸。置き場所の選び方は、斜めの糸と同じである。 */
+    private Vec3[] scattered(Field field, Target target, List<Target> all, boolean aimed, List<Strand> laid) {
+        Vec3 foot = spot(field, target, all, aimed, laid);
+        return new Vec3[] {foot, foot.plus(new Vec3(0, SKY, 0))};
+    }
+
+    /** 糸の足を置く場所。 */
+    private Vec3 spot(Field field, Target target, List<Target> all, boolean aimed, List<Strand> laid) {
         double x = field.center().x();
         double z = field.center().z();
         double widest = -1;
@@ -136,12 +154,7 @@ public final class Loom {
                 break;
             }
         }
-        double turn = random.nextDouble() * 2 * Math.PI;
-        double tilt = Math.toRadians(TILT_MIN + random.nextDouble() * (TILT_MAX - TILT_MIN));
-        double lean = SKY * Math.tan(tilt);
-        Vec3 foot = new Vec3(x, floor, z);
-        Vec3 top = new Vec3(x + Math.cos(turn) * lean, floor + SKY, z + Math.sin(turn) * lean);
-        return falling ? new Vec3[] {top, foot} : new Vec3[] {foot, top};
+        return new Vec3(x, field.center().y(), z);
     }
 
     /** 糸の、地上の側の端。 */
@@ -149,10 +162,14 @@ public final class Loom {
         return strand.from().y() < strand.to().y() ? strand.from() : strand.to();
     }
 
-    /** 織女から、狙った相手をはさむように水平に伸びる糸。戦場の端で止まる。 */
-    private Vec3[] level(Field field, Vec3 weaver, Target target, int side) {
+    /**
+     * 織女から水平に伸びる糸。戦場の端で止まる。
+     *
+     * <p>1本めと最後の糸が狙った相手をはさみ、残りはその外側を等間隔に埋める。
+     */
+    private Vec3[] level(Field field, Vec3 weaver, Target target, int index, int count) {
         double toward = Math.atan2(target.feet().z() - weaver.z(), target.feet().x() - weaver.x())
-                + side * Math.toRadians(SPREAD_DEGREES / 2);
+                + Math.toRadians(SPREAD_DEGREES / 2 + index * (360 - SPREAD_DEGREES) / (count - 1));
         double dx = Math.cos(toward);
         double dz = Math.sin(toward);
         double y = field.center().y() + LEVEL;
@@ -193,7 +210,9 @@ public final class Loom {
             if (taken.contains(strand.id())) {
                 continue;
             }
-            Luminary made = hops && kind == Luminary.Kind.STAR ? hop(strand, choice, taken) : null;
+            // 乗り移る星は糸を2本使う。残りの星のぶんが足りなくなるときは、乗り移らせない
+            boolean spare = choice.size() - taken.size() - 2 >= count - launched.size() - 1;
+            Luminary made = hops && spare && kind == Luminary.Kind.STAR ? hop(strand, choice, taken) : null;
             if (made == null || !leavesRefuge(made, field, targets)) {
                 made = new Luminary(kind, List.of(strand.from(), strand.to()), List.of(strand.id()));
             }
@@ -204,6 +223,18 @@ public final class Loom {
             running.add(made);
             launched.add(made);
         }
+        return launched;
+    }
+
+    /**
+     * 空いているすべての糸に、星を1つずつ走らせる。段階が変わったときに使う。
+     *
+     * <p>数も逃げ場も選ばない。代わりに、予告を {@link #SWEEP_WARN} まで延ばす。
+     */
+    public List<Luminary> sweep() {
+        List<Luminary> launched = idle().stream().map(strand -> new Luminary(Luminary.Kind.STAR,
+                List.of(strand.from(), strand.to()), List.of(strand.id()), SWEEP_WARN)).toList();
+        running.addAll(launched);
         return launched;
     }
 
@@ -299,7 +330,7 @@ public final class Loom {
         return List.copyOf(running);
     }
 
-    /** 段階が変わったときに、糸も星も月もすべてほどく。 */
+    /** 糸も星も月もすべてほどく。 */
     public void unravel() {
         strands.clear();
         ages.clear();

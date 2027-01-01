@@ -10,7 +10,7 @@ public final class Luminary {
     /** 星は速く、月は遅い。 */
     public enum Kind {
         /** 毎秒30ブロック。 */
-        STAR(1.5, 0.9, 26, 24),
+        STAR(1.5, 0.9, 26, 20),
         /** 毎秒4ブロック。人の走りより遅い。 */
         MOON(0.2, 2.0, 44, 30);
 
@@ -54,11 +54,17 @@ public final class Luminary {
     private final Kind kind;
     private final List<Vec3> path;
     private final List<Integer> strands;
+    private final int warn;
     private int age;
     private int leg;
     private Vec3 at;
 
     Luminary(Kind kind, List<Vec3> path, List<Integer> strands) {
+        this(kind, path, strands, kind.warn);
+    }
+
+    Luminary(Kind kind, List<Vec3> path, List<Integer> strands, int warn) {
+        this.warn = warn;
         this.kind = kind;
         this.path = List.copyOf(path);
         this.strands = List.copyOf(strands);
@@ -72,7 +78,7 @@ public final class Luminary {
      */
     public List<Vec3> step() {
         age++;
-        if (age <= kind.warn || done()) {
+        if (age <= warn || done()) {
             return List.of(at);
         }
         List<Vec3> passed = new java.util.ArrayList<>(List.of(at));
@@ -127,13 +133,18 @@ public final class Luminary {
         return at;
     }
 
+    /** 光り始めてから走り出すまで（tick）。 */
+    public int warn() {
+        return warn;
+    }
+
     public int age() {
         return age;
     }
 
     /** 糸だけが光っていて、まだ走っていないか。 */
     public boolean warning() {
-        return age < kind.warn;
+        return age < warn;
     }
 
     /** いま進んでいる向き（長さ1）。 */

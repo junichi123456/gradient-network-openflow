@@ -15,6 +15,7 @@ import jp.mcserver.core.raid.Eminence;
 import jp.mcserver.core.raid.Facing;
 import jp.mcserver.core.raid.Loom;
 import jp.mcserver.core.raid.Luminary;
+import jp.mcserver.core.raid.Orbit;
 import jp.mcserver.core.raid.RaidSpecies;
 import jp.mcserver.core.raid.Stage;
 import jp.mcserver.core.raid.Strand;
@@ -41,7 +42,8 @@ import org.joml.Quaternionf;
  * 綻びの織女（`raid_species.md` §5）。
  *
  * <p>糸を張り、その糸を星と月に走らせる。技の順番は {@link WeaverRite}、糸と走る道は {@link Loom} が決め、
- * ここは表示・当たり・硬直だけを受け持つ。糸と攻撃は別々の拍で出続け、本人は人のそばを歩いて場所を変える。
+ * ここは表示・当たり・硬直だけを受け持つ。糸と星は絶えず出続け、本人は人のそばを歩いて場所を変える。
+ * まわりを常に1つの月が巡る（{@link Orbit}）。
  */
 final class WeaverBoss extends RaidBossBase {
 
@@ -74,6 +76,9 @@ final class WeaverBoss extends RaidBossBase {
     private final Map<Integer, StrandDisplay> threads = new HashMap<>();
     private final List<StrandDisplay> fading = new ArrayList<>();
     private final Map<Luminary, Flight> flights = new HashMap<>();
+    /** まわりを巡る月。戦いが始まってから、片付けるまで消えない。 */
+    private Orbit orbit;
+    private PropDisplay moon;
     private PropDisplay cocoon;
     /** いまのスポットライトに、だれかが攻撃を当てたか。 */
     private boolean taken;
@@ -138,6 +143,7 @@ final class WeaverBoss extends RaidBossBase {
         watch();
         thaw();
         fly();
+        circle();
         loom.tick();
         if (exposed()) {
             goal = null;
@@ -197,7 +203,7 @@ final class WeaverBoss extends RaidBossBase {
     // ------------------------------------------------------------ 技
 
     private void cast() {
-        for (WeaverRite.Beat beat : rite.tick(form, !steps.isEmpty(), loom.idle().size(), !loom.running().isEmpty())) {
+        for (WeaverRite.Beat beat : rite.tick(form, !steps.isEmpty())) {
             if (!beat.released()) {
                 begin(beat.skill());
             } else if (beat.skill().role() == Eminence.Role.LAY) {
@@ -205,10 +211,6 @@ final class WeaverBoss extends RaidBossBase {
                 ring("block.tripwire.attach", 1.2f, 0.7f);
                 ring("item.crossbow.shoot", 0.7f, 1.7f);
             }
-        }
-        if (rite.exhausted()) {
-            open("§e四度の連なりを出し切った — 手が止まり、弱点が露出");
-            return;
         }
         Eminence skill = rite.casting();
         if (skill == Eminence.SPOTLIGHT) {
@@ -227,7 +229,7 @@ final class WeaverBoss extends RaidBossBase {
         // 技は絶えず出るので、会話欄には流さない。攻撃の知らせは、糸を張る知らせで上書きしない
         boolean quiet = rite.casting() != skill;
         String hint = switch (skill.role()) {
-            case LAY -> "  糸が張られる（糸は無害）";
+            case LAY -> "  糸が張られる（1秒後に星が走る）";
             case RUN -> skill == Eminence.STARLIGHT ? "  白く光る糸を、星が走る" : "  青く光る糸を、月が渡る";
             case LURE -> "  手を止めろ";
         };
@@ -260,8 +262,13 @@ final class WeaverBoss extends RaidBossBase {
     // ------------------------------------------------------------ 星と月
 
     private void launch(Luminary.Kind kind, Eminence skill) {
-        boolean star = kind == Luminary.Kind.STAR;
-        for (Luminary one : loom.launch(kind, skill.count(form), form > 0, field(), targets())) {
+        show(loom.launch(kind, skill.count(form), form > 0, field(), targets()));
+    }
+
+    /** 走り始める星と月を、光る糸と一緒に表示する。 */
+    private void show(List<Luminary> launched) {
+        for (Luminary one : launched) {
+            boolean star = one.kind() == Luminary.Kind.STAR;
             List<StrandDisplay> guides = new ArrayList<>();
             for (int i = 0; i + 1 < one.path().size(); i++) {
                 Vec3 from = one.path().get(i);
@@ -292,7 +299,7 @@ final class WeaverBoss extends RaidBossBase {
             }
             flight.body.move(here);
             boolean star = one.kind() == Luminary.Kind.STAR;
-            if (one.age() == one.kind().warn() + 1) {
+            if (one.age() == one.warn() + 1) {
                 sing(here, star ? "entity.firework_rocket.launch" : "block.beacon.activate", 1.6f, star ? 1.5f : 0.5f);
             }
             if (star) {
@@ -306,7 +313,7 @@ final class WeaverBoss extends RaidBossBase {
                     continue;
                 }
                 flight.struck.add(player.getUniqueId());
-                strike(player, one);
+                strike(player, one.kind(), one.heading());
             }
             if (one.done()) {
                 here.getWorld().spawnParticle(Particle.END_ROD, here, star ? 10 : 24, 0.3, 0.3, 0.3, star ? 0.08 : 0.12);
@@ -320,6 +327,36 @@ final class WeaverBoss extends RaidBossBase {
             retire(each.getValue());
             return true;
         });
+    }
+
+    /** 巡る月を1tick進める。織女が歩けば、中心ごと付いていく。弱点が開いていても止まらない。 */
+    private void circle() {
+        Vec3 feet = vec(origin());
+        if (orbit == null) {
+            orbit = new Orbit(feet);
+            moon = new PropDisplay(at(orbit.at()), WeaverDefinition.MOON_MODEL);
+        }
+        orbit.step(feet);
+        Location here = at(orbit.at());
+        moon.move(here);
+        if (clock % 2 == 0) {
+            float spin = clock * 0.025f;
+            moon.spin(new Quaternionf().rotateY(spin).rotateX(spin * 0.6f), 2);
+        }
+        if (clock % 3 == 0) {
+            lit(here, Particle.SOUL_FIRE_FLAME, 2, 1.3);
+            // 1秒後に通る床を示す
+            lit(at(orbit.ahead(feet, 20)).subtract(0, Orbit.HEIGHT - 0.15, 0), Particle.SOUL_FIRE_FLAME, 2, 0.15);
+        }
+        if (clock % 40 == 0) {
+            sing(here, "block.beacon.ambient", 1.2f, 0.5f);
+        }
+        for (Player player : playersInStage()) {
+            // 当たらない期限が切れたときに、まだ触れていれば当たる
+            if (!safe(player) && orbit.strikes(player.getUniqueId(), vec(player.getLocation()), player.getHeight())) {
+                strike(player, Luminary.Kind.MOON, null);
+            }
+        }
     }
 
     private void turn(Luminary one, Flight flight) {
@@ -353,13 +390,12 @@ final class WeaverBoss extends RaidBossBase {
         }
     }
 
-    private void strike(Player player, Luminary one) {
-        boolean star = one.kind() == Luminary.Kind.STAR;
-        wound(player, one.kind().damage() * damageMultiplier());
+    private void strike(Player player, Luminary.Kind kind, Vec3 heading) {
+        wound(player, kind.damage() * damageMultiplier());
         playHitEffect(player.getLocation());
         spared.put(player.getUniqueId(), clock + WeaverDefinition.MERCY_TICKS);
-        if (star) {
-            hurl(player, one.heading());
+        if (kind == Luminary.Kind.STAR) {
+            hurl(player, heading);
         }
     }
 
@@ -611,14 +647,18 @@ final class WeaverBoss extends RaidBossBase {
     @Override
     protected void onPhaseTransition(RaidSpecies.Phase from, RaidSpecies.Phase to) {
         form = WeaverDefinition.form(to.name());
-        unravel();
+        uncover();
+        // 糸はほどかない。場に残るすべての糸を、星が走る
+        show(loom.sweep());
+        ring("block.amethyst_block.resonate", 1.6f, 0.8f);
+        ring("block.bell.resonate", 1.2f, 1.6f);
         goal = null;
         rite.restart(WeaverDefinition.PHASE_REST_TICKS);
     }
 
     @Override
     protected String phaseChangeWords() {
-        return form == 2 ? "星と月が、同時に走り出す" : "糸が増え、月が昇る";
+        return "張られたすべての糸を、星が走る";
     }
 
     @Override
@@ -638,14 +678,19 @@ final class WeaverBoss extends RaidBossBase {
 
     @Override
     public String status() {
-        return super.status() + String.format(" / 技 %s（次の糸 %dtick 次の攻撃 %dtick 連続 %d）糸 %d 本（うち空き %d）/ 走っている星と月 %d",
-                rite.casting() == null ? "なし" : rite.casting().title(), rite.layIn(), rite.runIn(), rite.chain(), loom.strands().size(),
+        return super.status() + String.format(" / 技 %s（次の糸 %dtick 張った回数 %d）糸 %d 本（うち空き %d）/ 走っている星と月 %d",
+                rite.casting() == null ? "なし" : rite.casting().title(), rite.layIn(), rite.laid(), loom.strands().size(),
                 loom.idle().size(), loom.running().size());
     }
 
     @Override
     public void despawn() {
         unravel();
+        if (moon != null) {
+            moon.remove();
+            moon = null;
+            orbit = null;
+        }
         threads.values().forEach(StrandDisplay::remove);
         threads.clear();
         fading.forEach(StrandDisplay::remove);

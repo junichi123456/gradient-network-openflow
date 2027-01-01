@@ -113,7 +113,7 @@ final class FieldBlocks implements Listener {
         return changes.containsKey(Spot.of(block));
     }
 
-    private int restore(World world) {
+    int restore(World world) {
         List<Spot> here = changes.keySet().stream()
                 .filter(spot -> spot.world().equals(world.getName())).toList();
         int restored = 0;
