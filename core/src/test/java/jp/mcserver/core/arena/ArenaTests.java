@@ -21,17 +21,19 @@ public final class ArenaTests {
      * <p>「決着のコマ・理由（k 場外、t 時間）・勝者」。1コマでも計算が違えば、以後の展開が
      * すべて変わるため、決着のコマまで一致すれば試合全体が一致している。終わりの36試合は、
      * ふつうの入力では出にくい、走りながらの攻撃を多く含む。
+     *
+     * <p>不帰の巡礼者の通常Bは元のゲームより弱めてある（§28.3）。元のゲームにも同じ変更を入れて取り直した。
      */
     private static final String ENDINGS = """
-            13356k1 6003k1 11058k1 7691k1 4407k1 7274k0 6524k0 7014k0 6934k1 12463k0 6808k1 7914k0
-            8068k1 9191k0 8342k0 7133k0 6032k0 7228k0 8468k1 5457k1 10661k1 7908k0 9839k0 9232k0
-            6160k1 6869k0 6292k0 5845k1 6755k1 14843k0 6275k1 7175k1 7627k0 5281k0 5676k1 4605k1
-            9620k1 4845k1 13594k1 10954k1 6384k0 10459k0 8242k0 5477k0 10312k1 7163k1 7242k1 11530k1
-            6134k1 9942k1 6562k1 3860k0 6288k1 7341k1 11017k1 4853k1 6861k1 6540k1 6819k0 11316k1
-            6078k0 7479k0 6452k0 7243k1 7069k1 8949k1 6350k1 7315k0 8464k1 13067k0 5882k0 6716k1
+            13356k1 6003k1 6644k1 7691k1 4407k1 7274k0 6524k0 7014k0 7048k1 12463k0 6808k1 7914k0
+            7708k1 7749k0 10305k0 4608k0 7389k0 8876k0 8468k1 5457k1 11119k1 7908k0 9839k0 9232k0
+            6160k1 6869k0 9157k1 5845k1 6755k1 14843k0 6275k1 7175k1 8280k1 5281k0 5676k1 4605k1
+            9620k1 4845k1 13668k1 10954k1 6384k0 10459k0 8242k0 5477k0 12063k1 7163k1 7242k1 11530k1
+            7114k1 13908k0 8167k0 4161k0 5111k0 5950k0 11017k1 4853k1 6744k1 6540k1 6819k0 11316k1
+            6078k0 7479k0 6256k1 7243k1 7069k1 8949k1 6350k1 7315k0 7451k1 13067k0 5882k0 6716k1
             4478k0 5691k0 3363k0 4762k0 5577k0 3870k1 4568k0 4208k0 5505k0 6218k0 4541k1 4274k0
-            5128k1 5647k1 5621k1 7693k0 6215k1 6300k1 4831k1 5571k1 8531k1 8810k1 5888k1 5770k1
-            3214k1 3338k0 4108k0 4192k0 3729k1 3610k0 4904k1 5983k0 7309k0 5222k0 5831k0 5579k1
+            5128k1 5647k1 5621k1 7693k0 5268k0 5693k1 4831k1 5571k1 8012k1 8810k1 5888k1 5770k1
+            3214k1 3338k0 4108k0 4192k0 3729k1 3610k0 4904k1 5983k0 5675k0 5222k0 5831k0 5579k1
             """;
 
     private ArenaTests() {
@@ -42,6 +44,8 @@ public final class ArenaTests {
         keys(check);
         pad(check);
         controls(check);
+        soul(check);
+        pick(check);
         figure(check);
         moving(check);
         practice(check);
@@ -159,6 +163,38 @@ public final class ArenaTests {
                 moves.size() == all);
         check.accept("闘技場: 照合でほぼすべての状態を通っている（" + states.size() + "）",
                 states.size() >= State.values().length - 3);
+    }
+
+    private static void soul(BiConsumer<String, Boolean> check) {
+        Duel duel = new Duel(2, 0);
+        Fighter pilgrim = duel.f[0];
+        pilgrim.start("nspecial");
+        int most = 0;
+        int frames = 0;
+        while (pilgrim.move != null && frames < 200) {
+            duel.step(new Input(), new Input());
+            most = Math.max(most, duel.proj.size());
+            frames++;
+        }
+        check.accept("闘技場: 魂弾は1回に2発（" + most + "）", most == 2);
+        check.accept("闘技場: 魂弾を出し直せるまで55コマ（" + frames + "）", Math.abs(frames - 55) <= 1);
+    }
+
+    private static void pick(BiConsumer<String, Boolean> check) {
+        java.util.Random random = new java.util.Random(7);
+        Set<Integer> seen = new HashSet<>();
+        for (int i = 0; i < 200; i++) {
+            seen.add(Pick.of(Pick.RANDOM, random).chr());
+        }
+        check.accept("闘技場: ランダムは全員から出て、ほかの番号は出ない（" + seen + "）",
+                seen.size() == FighterType.ALL.length && seen.stream().allMatch(c -> c >= 0 && c < Pick.RANDOM));
+        check.accept("闘技場: 名指しならそのキャラが出る", Pick.of(4, random).chr() == 4);
+        Pick drawn = Pick.of(Pick.RANDOM, random);
+        boolean kept = true;
+        for (int i = 0; i < 20; i++) {
+            kept &= drawn.keep(Pick.RANDOM, random).chr() == drawn.chr();
+        }
+        check.accept("闘技場: 選び直さなければ、引いたキャラのまま", kept && drawn.keep(3, random).chr() == 3);
     }
 
     private static void keys(BiConsumer<String, Boolean> check) {

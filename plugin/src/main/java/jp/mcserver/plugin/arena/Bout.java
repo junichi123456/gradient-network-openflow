@@ -14,6 +14,7 @@ import jp.mcserver.core.arena.HitBox;
 import jp.mcserver.core.arena.Input;
 import jp.mcserver.core.arena.Move;
 import jp.mcserver.core.arena.Poses;
+import jp.mcserver.core.arena.Pick;
 import jp.mcserver.core.arena.Practice;
 import jp.mcserver.core.arena.Proj;
 import jp.mcserver.core.arena.Pt;
@@ -60,10 +61,14 @@ final class Bout {
     /** 名札の高さ。角や光輪にかからない高さにする。 */
     private static final float[] TAG = {2.75f, 2.75f, 2.75f, 3.5f, 3.55f, 3.25f};
     private static final int TRAIL_PARTS = 3;
+    /** 決着の画面は、戦いの勢いで押したボタンが当たりやすいので長めに待つ（tick）。 */
+    private static final int RESULT_PAUSE = 14;
 
     final Mode mode;
     final Duel duel;
     final Practice practice;
+    final Pick first;
+    final Pick second;
     private final FightModule module;
     private final FightWorld.Slot slot;
     private final Seat[] seats;
@@ -89,16 +94,19 @@ final class Bout {
     private Component note;
     private double bannerLeft;
     private boolean drawn;
+    private boolean gone;
     private final int song = (int) (Math.random() * 100);
 
-    Bout(FightModule module, FightWorld.Slot slot, Mode mode, Seat one, Seat two, int first,
-         int second) {
+    Bout(FightModule module, FightWorld.Slot slot, Mode mode, Seat one, Seat two, Pick first,
+         Pick second) {
         this.module = module;
         this.slot = slot;
         this.mode = mode;
         this.seats = two == null ? new Seat[] {one} : new Seat[] {one, two};
         this.origin = slot.origin();
-        this.duel = new Duel(first, second);
+        this.first = first;
+        this.second = second;
+        this.duel = new Duel(first.chr(), second.chr());
         this.cpu = mode == Mode.CPU ? new Cpu(one.settings.level) : null;
         this.practice = mode == Mode.PRACTICE ? new Practice(one.settings.level) : null;
         this.sparks = new Sparks(origin);
@@ -185,8 +193,8 @@ final class Bout {
             Input[] in = new Input[2];
             for (int k = 0; k < seats.length; k++) {
                 in[k] = seats[k].read();
-                if (seats[k].bout != this) {
-                    return; // メニューから別の対戦へ移った
+                if (gone || seats[k].bout != this) {
+                    return; // メニューから、別の対戦へ移ったか元の場所へ帰った
                 }
             }
             if (paused) {
@@ -319,7 +327,7 @@ final class Bout {
         }
         focus = new double[] {.4, 1.5};
         for (Seat seat : seats) {
-            seat.open(Pages.result(module, seat));
+            seat.open(Pages.result(module, seat), RESULT_PAUSE);
         }
     }
 
@@ -694,6 +702,7 @@ final class Bout {
 
     /** 出したものをすべて消す。舞台は呼んだ側が返す。 */
     void remove() {
+        gone = true;
         for (int k = 0; k < 2; k++) {
             bodies[k].remove();
             tags[k].remove();

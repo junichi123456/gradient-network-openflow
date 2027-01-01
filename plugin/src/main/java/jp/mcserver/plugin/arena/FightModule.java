@@ -11,9 +11,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import jp.mcserver.core.arena.KeyInput;
+import jp.mcserver.core.arena.Pick;
 import org.bukkit.Location;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -184,7 +187,8 @@ public final class FightModule implements Listener, CommandExecutor {
             return;
         }
         // はじめての人は、練習の画面で操作を決めるところから始まる
-        start(new Bout(this, slot, Bout.Mode.PRACTICE, seat, null, settings.chr, settings.rival));
+        start(new Bout(this, slot, Bout.Mode.PRACTICE, seat, null, pick(settings.chr),
+                pick(settings.rival)));
         seat.open(settings.ready ? Pages.main(this, seat) : Pages.keys(this, seat, true));
     }
 
@@ -219,8 +223,8 @@ public final class FightModule implements Listener, CommandExecutor {
                 FightWorld.Slot fresh = world.take();
                 fresh.raise();
                 other.move(fresh.box(0));
-                start(new Bout(this, fresh, Bout.Mode.PRACTICE, other, null, other.settings.chr,
-                        other.settings.rival));
+                start(new Bout(this, fresh, Bout.Mode.PRACTICE, other, null,
+                        pick(other.settings.chr), pick(other.settings.rival)));
                 other.open(null);
                 other.player.sendMessage("§7対戦相手が抜けたので、練習へ戻りました");
             }
@@ -228,12 +232,21 @@ public final class FightModule implements Listener, CommandExecutor {
         return bout.slot();
     }
 
-    void practice(Seat seat, Menu menu) {
+    private static Pick pick(int choice) {
+        return Pick.of(choice, ThreadLocalRandom.current());
+    }
+
+    /** @param next 移ったあとに開く画面。無ければ null */
+    void practice(Seat seat, Supplier<Menu> next) {
         Bout from = seat.bout;
         boolean waits = waiting.contains(seat);
         FightWorld.Slot slot = alone(seat);
-        Bout to = new Bout(this, slot, Bout.Mode.PRACTICE, seat, null, seat.settings.chr,
-                seat.settings.rival);
+        Settings set = seat.settings;
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        boolean same = from.practice != null;
+        Bout to = new Bout(this, slot, Bout.Mode.PRACTICE, seat, null,
+                same ? from.first.keep(set.chr, random) : pick(set.chr),
+                same ? from.second.keep(set.rival, random) : pick(set.rival));
         if (from.practice != null) {
             to.practice.action = from.practice.action;
             to.practice.damage = from.practice.damage;
@@ -242,12 +255,12 @@ public final class FightModule implements Listener, CommandExecutor {
         if (waits) {
             waiting.add(seat);
         }
-        seat.open(menu == null ? null : Pages.main(this, seat).at(menu.cursor()));
+        seat.open(next == null ? null : next.get());
     }
 
     void versusCpu(Seat seat) {
-        start(new Bout(this, alone(seat), Bout.Mode.CPU, seat, null, seat.settings.chr,
-                seat.settings.rival));
+        start(new Bout(this, alone(seat), Bout.Mode.CPU, seat, null,
+                pick(seat.settings.chr), pick(seat.settings.rival)));
         seat.open(null);
     }
 
@@ -281,14 +294,28 @@ public final class FightModule implements Listener, CommandExecutor {
         FightWorld.Slot slot = alone(one);
         alone(two).release();
         two.move(slot.box(1));
-        start(new Bout(this, slot, Bout.Mode.VERSUS, one, two, one.settings.chr,
-                two.settings.chr));
+        start(new Bout(this, slot, Bout.Mode.VERSUS, one, two,
+                pick(one.settings.chr), pick(two.settings.chr)));
         one.open(null);
         two.open(null);
     }
 
     boolean again(Seat seat) {
         return again.contains(seat);
+    }
+
+    /** 対戦相手が、もう一度の用意を済ませたか。 */
+    boolean rivalAgain(Seat seat) {
+        for (Seat other : seat.bout.seats()) {
+            if (other != seat && again.contains(other)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void cancelAgain(Seat seat) {
+        again.remove(seat);
     }
 
     /** もう一度。2人とも選んだら始まる。 */
@@ -301,7 +328,7 @@ public final class FightModule implements Listener, CommandExecutor {
         if (again.contains(both[0]) && again.contains(both[1])) {
             end(bout);
             start(new Bout(this, bout.slot(), Bout.Mode.VERSUS, both[0], both[1],
-                    both[0].settings.chr, both[1].settings.chr));
+                    pick(both[0].settings.chr), pick(both[1].settings.chr)));
             both[0].open(null);
             both[1].open(null);
         }

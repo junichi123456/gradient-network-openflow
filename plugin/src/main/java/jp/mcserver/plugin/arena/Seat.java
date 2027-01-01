@@ -34,6 +34,8 @@ final class Seat {
      * 画面が上下に跳ねる。元のゲームの範囲（3.3〜4.7度）の中の、ちょうど送れる値に固定する。
      */
     private static final double PITCH = 3 * 360 / 256.0;
+    /** 画面が移ってから、次の操作を受け付けるまで（tick）。押し続けや連打で先へ進むのを防ぐ。 */
+    private static final int PAUSE = 7;
     private static final int DPAD = 0xf << 12;
     private static final int START = 1 << 9;
     private static final int BACK = 1 << 8;
@@ -57,6 +59,8 @@ final class Seat {
     private int padDirection;
     private int settled;
     private int ignoreSwing = -1;
+    /** この tick までは、メニューの操作を受け付けない。 */
+    private int quietUntil;
     private int rightAt;
     private List<Sounds.Track> songs = List.of();
     private Sounds.Track song;
@@ -174,6 +178,7 @@ final class Seat {
             camera.remove();
             camera = null;
             hud = null;
+            settled = 0;
         }
     }
 
@@ -321,6 +326,8 @@ final class Seat {
         ignoreSwing = plugin.getServer().getCurrentTick();
         if (binding >= 0) {
             endBinding(false);
+        } else if (quiet(true)) {
+            return;
         } else if (menu == null) {
             bout.openMenu(this);
         } else {
@@ -340,6 +347,9 @@ final class Seat {
         if (menu == null) {
             return false;
         }
+        if (quiet(key == KeyInput.Key.LEFT)) {
+            return true;
+        }
         switch (key) {
             case SPACE, LEFT -> menuOk();
             case SHIFT -> menuBack();
@@ -349,16 +359,32 @@ final class Seat {
     }
 
     private void menuMove(int by) {
-        if (binding < 0 && menu != null) {
+        if (binding < 0 && menu != null && !quiet(false)) {
             menu.move(by);
             sound("move");
         }
     }
 
     private void menuSide(int by) {
-        if (binding < 0 && menu != null) {
+        if (binding < 0 && menu != null && !quiet(false)) {
             sound(menu.side(by) ? "move" : "no");
         }
+    }
+
+    /**
+     * 画面が移った直後か。
+     *
+     * @param repeats 押しているあいだ何度も届く操作。届くうちは、離すまで待ち続ける
+     */
+    private boolean quiet(boolean repeats) {
+        int now = plugin.getServer().getCurrentTick();
+        if (now >= quietUntil) {
+            return false;
+        }
+        if (repeats) {
+            quietUntil = Math.max(quietUntil, now + 4);
+        }
+        return true;
     }
 
     private void menuOk() {
@@ -398,6 +424,14 @@ final class Seat {
 
     /** 開く。null で閉じる。押しっぱなしのものが、切り替わった先で働かないようにする。 */
     void open(Menu next) {
+        open(next, PAUSE);
+    }
+
+    /** @param pause 別の画面へ移ったとき、操作を受け付けるまでの間。同じ画面の描き直しでは待たない */
+    void open(Menu next, int pause) {
+        if (next == null || menu == null || !next.title().equals(menu.title())) {
+            quietUntil = plugin.getServer().getCurrentTick() + pause;
+        }
         menu = next;
         keys.clear();
         padMuted = padHeld;
@@ -445,6 +479,9 @@ final class Seat {
             if ((pressed & BACK) != 0) {
                 bout.reposition(this);
             }
+            return;
+        }
+        if (quiet(false)) {
             return;
         }
         if ((pressed & 1 << 12) != 0) {

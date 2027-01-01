@@ -6,6 +6,7 @@ import jp.mcserver.core.arena.Fighter;
 import jp.mcserver.core.arena.FighterType;
 import jp.mcserver.core.arena.Input;
 import jp.mcserver.core.arena.PadInput;
+import jp.mcserver.core.arena.Pick;
 import jp.mcserver.core.arena.Practice;
 
 /** メニューの中身。 */
@@ -16,7 +17,6 @@ final class Pages {
                     "小さくジャンプ"};
     private static final String[] BUTTONS = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "BACK",
             "START", "L3", "R3"};
-    private static final int PLAYABLE = FighterType.ALL.length;
     private static final String[] JAPANESE = {"白槍の騎士", "幻影剣の騎士", "不帰の巡礼者", "覇権の狂王",
             "反骨裂きの騎士", "綻びの織女"};
 
@@ -24,7 +24,7 @@ final class Pages {
     }
 
     static String character(int chr) {
-        return FighterType.ALL[chr].name + "（" + JAPANESE[chr] + "）";
+        return chr == Pick.RANDOM ? "ランダム" : FighterType.ALL[chr].name + "（" + JAPANESE[chr] + "）";
     }
 
     private static int turn(int value, int by, int size) {
@@ -44,8 +44,8 @@ final class Pages {
             menu.go("練習にもどる", () -> seat.open(null));
             menu.go("練習の設定", () -> seat.open(practice(module, seat)));
             menu.pick("自分のキャラ", () -> character(set.chr), by -> {
-                set.chr = turn(set.chr, by, PLAYABLE);
-                module.practice(seat, main(module, seat).at(2));
+                set.chr = turn(set.chr, by, Pick.CHOICES);
+                module.practice(seat, () -> main(module, seat).at(2));
             });
             menu.go("CPUと対戦", () -> seat.open(cpu(module, seat)));
             menu.go("ほかの人と対戦", () -> module.waiting(seat) ? "待つのをやめる"
@@ -72,13 +72,8 @@ final class Pages {
                 .pick("相手のダメージ", () -> Practice.DAMAGES[p.damage],
                         by -> p.damage = turn(p.damage, by, Practice.DAMAGES.length))
                 .pick("相手のキャラ", () -> character(set.rival), by -> {
-                    set.rival = turn(set.rival, by, PLAYABLE);
-                    int action = p.action;
-                    int damage = p.damage;
-                    module.practice(seat, null);
-                    seat.bout.practice.action = action;
-                    seat.bout.practice.damage = damage;
-                    seat.open(practice(module, seat).at(2));
+                    set.rival = turn(set.rival, by, Pick.CHOICES);
+                    module.practice(seat, () -> practice(module, seat).at(2));
                 })
                 .pick("CPUの強さ", () -> Integer.toString(set.level),
                         by -> set.level = turn(set.level - 1, by, 9) + 1)
@@ -90,14 +85,35 @@ final class Pages {
     }
 
     private static Menu cpu(FightModule module, Seat seat) {
+        return cpuRows(module, seat, new Menu("CPUと対戦")
+                .note("3回場外へ落とした方の勝ち。制限時間は5分")
+                .back(() -> seat.open(main(module, seat).at(3))));
+    }
+
+    /** 続けて対戦する前に、キャラを選び直す画面。 */
+    private static Menu again(FightModule module, Seat seat) {
         Settings set = seat.settings;
-        return new Menu("CPUと対戦").note("3回場外へ落とした方の勝ち。制限時間は5分")
-                .back(() -> seat.open(main(module, seat).at(3)))
-                .go("はじめる", () -> module.versusCpu(seat))
+        Menu menu = new Menu("キャラクターを選ぶ").aside().back(() -> {
+            module.cancelAgain(seat);
+            seat.open(result(module, seat));
+        });
+        if (seat.bout.mode == Bout.Mode.CPU) {
+            return cpuRows(module, seat, menu);
+        }
+        return menu.go("はじめる", () -> module.again(seat) ? "相手を待っています"
+                        : module.rivalAgain(seat) ? "相手が待っています" : null,
+                        () -> module.rematch(seat), () -> true)
                 .pick("自分のキャラ", () -> character(set.chr),
-                        by -> set.chr = turn(set.chr, by, PLAYABLE))
+                        by -> set.chr = turn(set.chr, by, Pick.CHOICES));
+    }
+
+    private static Menu cpuRows(FightModule module, Seat seat, Menu menu) {
+        Settings set = seat.settings;
+        return menu.go("はじめる", () -> module.versusCpu(seat))
+                .pick("自分のキャラ", () -> character(set.chr),
+                        by -> set.chr = turn(set.chr, by, Pick.CHOICES))
                 .pick("相手のキャラ", () -> character(set.rival),
-                        by -> set.rival = turn(set.rival, by, PLAYABLE))
+                        by -> set.rival = turn(set.rival, by, Pick.CHOICES))
                 .pick("CPUの強さ", () -> Integer.toString(set.level),
                         by -> set.level = turn(set.level - 1, by, 9) + 1);
     }
@@ -182,19 +198,14 @@ final class Pages {
     static Menu result(FightModule module, Seat seat) {
         Bout bout = seat.bout;
         Fighter winner = bout.duel.winner;
-        boolean versus = bout.mode == Bout.Mode.VERSUS;
         Menu menu = new Menu(winner == null ? "引き分け" : bout.name(winner.idx) + " の勝ち").aside();
         for (int k = 0; k < 2; k++) {
             Fighter f = bout.duel.f[k];
             menu.note(bout.name(k) + "  残り " + Math.max(0, f.stocks) + "  " + (int) f.dmg + "%");
         }
-        if (versus) {
-            menu.go("もう一度対戦する", () -> module.again(seat) ? "相手を待っています" : null,
-                    () -> module.rematch(seat), () -> true);
-        } else {
-            menu.go("もう一度", () -> module.versusCpu(seat));
-        }
-        return menu.go("練習へもどる", () -> module.practice(seat, null))
+        return menu.go("もう一度対戦する", () -> module.rivalAgain(seat) ? "相手が待っています" : null,
+                        () -> seat.open(again(module, seat)), () -> true)
+                .go("練習へもどる", () -> module.practice(seat, null))
                 .go("元の場所へ帰る", () -> module.leave(seat));
     }
 }

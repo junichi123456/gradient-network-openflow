@@ -9,6 +9,7 @@ import java.util.UUID;
 import jp.mcserver.core.arena.Input;
 import jp.mcserver.core.arena.KeyInput;
 import jp.mcserver.core.arena.PadInput;
+import jp.mcserver.core.arena.Pick;
 import org.bukkit.Location;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
@@ -24,8 +25,8 @@ final class Settings {
     final PadInput pad = new PadInput();
     /** 操作の設定を一度でも決めたか。まだなら、練習と設定以外を選べない。 */
     boolean ready;
-    private static final int LAST = jp.mcserver.core.arena.FighterType.ALL.length - 1;
 
+    /** 選んだキャラ。{@link Pick#RANDOM} のこともある。 */
     int chr;
     int rival = 1;
     int level = 3;
@@ -43,8 +44,8 @@ final class Settings {
         file = new File(folder, who + ".yml");
         yaml = YamlConfiguration.loadConfiguration(file);
         ready = yaml.getBoolean("ready");
-        chr = Math.clamp(yaml.getInt("character", 0), 0, LAST);
-        rival = Math.clamp(yaml.getInt("rival", 1), 0, LAST);
+        chr = Math.clamp(yaml.getInt("character", 0), 0, Pick.RANDOM);
+        rival = Math.clamp(yaml.getInt("rival", 1), 0, Pick.RANDOM);
         level = Math.clamp(yaml.getInt("level", 3), 1, 9);
         fov = Math.clamp(yaml.getInt("fov", 70), 30, 110);
         zoom = Math.clamp(yaml.getDouble("zoom", 1), .7, 1.5);

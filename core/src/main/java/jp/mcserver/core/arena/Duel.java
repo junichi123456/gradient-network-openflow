@@ -100,8 +100,8 @@ public final class Duel {
                     proj.get(i).life = 0;
                     have--;
                 }
-            for (int n = 0; n < 3; n++) {
-                double a = f > 0 ? .5 - n * .5 : Math.PI - .5 + n * .5;
+            for (int n = 0; n < 2; n++) {
+                double a = f > 0 ? .25 - n * .5 : Math.PI - .25 + n * .5;
                 proj.add(
                         new Proj()
                                 .o(o)

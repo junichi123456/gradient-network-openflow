@@ -40,6 +40,10 @@ final class Menu {
         this.title = title;
     }
 
+    String title() {
+        return title;
+    }
+
     Menu note(String text) {
         notes.add(text);
         return this;
