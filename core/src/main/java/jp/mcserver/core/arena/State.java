@@ -1,0 +1,37 @@
+package jp.mcserver.core.arena;
+
+/** ファイターの状態。 */
+public enum State {
+    IDLE,
+    WALK,
+    RUN,
+    CROUCH,
+    SQUAT,
+    AIR,
+    HELPLESS,
+    FLOAT,
+    LAND,
+    SHIELD,
+    SHSTUN,
+    ROLL,
+    STEP,
+    SPOT,
+    AIRDODGE,
+    HIT,
+    DOWN,
+    GETUP,
+    TECH,
+    BREAK,
+    LEDGE,
+    CLIMB,
+    GRAB,
+    HOLD,
+    THROW,
+    HELD,
+    RESPAWN,
+    ATTACK,
+    WIN,
+    LOSE,
+    DEAD,
+    TETHER
+}

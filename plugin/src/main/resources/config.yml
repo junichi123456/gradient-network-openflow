@@ -33,3 +33,10 @@ station:
 # 外から入る人にも配るときは、開放済みのポート番号を書く。
 resource-pack:
   port: 0
+
+# 闘技場（/arena）のコントローラー。中継ツールからの受け口（UDP）。0 なら使わない。
+# pad-open が false なら、サーバーと同じ PC からだけ受ける。別の PC から参加する人も
+# コントローラーを使うときは true にし、このポート（UDP）を通す。
+arena:
+  pad-port: 25599
+  pad-open: false

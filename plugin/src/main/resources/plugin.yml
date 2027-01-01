@@ -25,7 +25,14 @@ commands:
     description: 世界政府の作物買取所（§14.5）の価格表・売却・運営操作
     usage: /produce | /produce sell | /produce admin counter|board up|board down|remove|tally|report
     permission: produce.use
+  arena:
+    description: 闘技場（§28）へ入る。中で実行するとメニューを開く
+    usage: /arena | /arena leave
+    permission: arena.use
 permissions:
+  arena.use:
+    description: 闘技場へ入る（/arena）
+    default: true
   produce.use:
     description: 作物の買取価格の確認（/produce）
     default: true

@@ -113,6 +113,12 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
     /** 世界政府の作物買取所（§14.5）。レイドの会場は集計に含めない。 */
     private final jp.mcserver.plugin.produce.ProduceModule produce =
             new jp.mcserver.plugin.produce.ProduceModule(this, java.util.Set.of(RaidArena.WORLD, RaidArena.BUILT_WORLD));
+    /** 闘技場（§28）。レイドの会場からは入れない。 */
+    private final jp.mcserver.plugin.arena.FightModule fight =
+            new jp.mcserver.plugin.arena.FightModule(this,
+                    player -> RaidArena.isArena(player.getLocation())
+                            ? "レイドの会場からは入れません" : null,
+                    player -> pack.warnIfMissing(player));
 
     @Override
     public void onEnable() {
@@ -165,6 +171,8 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         }
         // 世界政府の作物買取所（§14.5）
         produce.enable();
+        // 闘技場（§28）
+        fight.enable();
         // jar の日時を出す。差し替えたつもりで古い jar が動いている、という取り違えを防ぐ
         getLogger().info("レイド検証プラグインを有効化しました（jar " + jarStamp() + "）");
     }
@@ -173,6 +181,8 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
     public void onDisable() {
         // 開催中なら畳む。報酬は配らない（§12.5）
         host.stop();
+        // 遊んでいる人を元の場所へ返す。預かった持ち物もここで戻す
+        fight.disable();
         // 表示エンティティを残さない（§12.6 の死活管理）
         despawnAll();
         fieldBlocks.restoreAll();
