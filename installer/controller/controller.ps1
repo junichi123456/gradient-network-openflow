@@ -19,20 +19,7 @@ $saved = @("", "")
 if (Test-Path -LiteralPath $memo) { $saved = @([System.IO.File]::ReadAllLines($memo)) + @("", "") }
 
 Write-Host "闘技場のコントローラー中継" -ForegroundColor Cyan
-Write-Host "  ゲーム内で /arena → Q → 画面・音・コントローラー を開くと、6桁の番号が出ます。"
-Write-Host "  何も入れずに Enter を押すと、[ ] の中の値を使います。"
-Write-Host ""
-if (-not $Server) {
-    $usual = if ($saved[0]) { $saved[0] } else { "127.0.0.1" }
-    $Server = (Read-Host "サーバーの場所 [$usual]").Trim()
-    if (-not $Server) { $Server = $usual }
-}
-while ($Code -notmatch '^[0-9]{6}$') {
-    $usual = $saved[1]
-    $Code = (Read-Host "6桁の番号 [$usual]").Trim()
-    if (-not $Code) { $Code = $usual }
-}
-[System.IO.File]::WriteAllLines($memo, [string[]]@($Server, $Code))
+Write-Host "  準備しています…"
 
 Add-Type -TypeDefinition @'
 using System;
@@ -224,7 +211,59 @@ public sealed class PadRelay {
         socket.Close();
     }
 }
+
+public static class PadWindow {
+    [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int which);
+    [DllImport("kernel32.dll")] static extern bool GetConsoleMode(IntPtr handle, out uint mode);
+    [DllImport("kernel32.dll")] static extern bool SetConsoleMode(IntPtr handle, uint mode);
+
+    public static void NoSelect() {
+        try {
+            IntPtr input = GetStdHandle(-10);
+            uint mode;
+            if (GetConsoleMode(input, out mode)) SetConsoleMode(input, (mode & ~0x40u) | 0x80u);
+        } catch (Exception) { }
+    }
+}
 '@
+
+# 窓をクリックすると文字の選択になり、全体が止まって見える。選択をやめておく
+[PadWindow]::NoSelect()
+
+# 全角で打たれた数字や点も、そのまま使えるようにする
+function Read-Answer([string]$usual) {
+    $text = [string](Read-Host "  入力")
+    $text = $text.Normalize([System.Text.NormalizationForm]::FormKC).Trim().Trim('[', ']').Trim()
+    if ($text) { return $text }
+    return $usual
+}
+
+function Test-Place([string]$name) {
+    if (-not $name) { return $false }
+    try { return (@([System.Net.Dns]::GetHostAddresses($name)).Count -gt 0) } catch { return $false }
+}
+
+$usual = if (Test-Place $saved[0]) { $saved[0] } else { "127.0.0.1" }
+while (-not (Test-Place $Server)) {
+    if ($Server) { Write-Host "  見つかりません: $Server" -ForegroundColor Yellow }
+    Write-Host ""
+    Write-Host "1/2 サーバーの場所" -ForegroundColor Cyan
+    if ($usual -eq "127.0.0.1") {
+        Write-Host "  サーバーがこの PC で動いているなら、何も打たずに Enter を押してください。"
+    } else {
+        Write-Host "  前回と同じ（$usual）なら、何も打たずに Enter を押してください。"
+    }
+    $Server = Read-Answer $usual
+}
+while ($Code -notmatch '^[0-9]{6}$') {
+    Write-Host ""
+    Write-Host "2/2 6桁の番号" -ForegroundColor Cyan
+    Write-Host "  ゲーム内で /arena → Q → 画面・音・コントローラー を開くと、いちばん下に出ます。"
+    if ($saved[1]) { Write-Host "  前回と同じ（$($saved[1])）なら、何も打たずに Enter を押してください。" }
+    $Code = Read-Answer $saved[1]
+    if ($Code -notmatch '^[0-9]{6}$') { Write-Host "  数字6桁で入れてください。" -ForegroundColor Yellow }
+}
+[System.IO.File]::WriteAllLines($memo, [string[]]@($Server, $Code))
 
 Write-Host ""
 Write-Host "動いています。この窓は開いたままにしてください。" -ForegroundColor Green
