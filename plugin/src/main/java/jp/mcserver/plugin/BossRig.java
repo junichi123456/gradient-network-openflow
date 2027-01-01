@@ -439,9 +439,8 @@ final class BossRig {
                 }
                 Vector3f translation = placed.getTranslation(new Vector3f());
                 Quaternionf rotation = placed.getNormalizedRotation(new Quaternionf());
-                display.setInterpolationDelay(0);
-                display.setTransformation(
-                        new Transformation(translation, rotation, pieceSize, new Quaternionf()));
+                Glide.to(display, new Transformation(translation, rotation, pieceSize,
+                        new Quaternionf()), display.getInterpolationDuration());
 
                 if (i == 0) {
                     Vector3f euler = rotation.getEulerAnglesXYZ(new Vector3f());

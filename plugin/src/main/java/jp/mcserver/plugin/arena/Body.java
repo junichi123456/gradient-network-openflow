@@ -145,12 +145,11 @@ final class Body {
                 continue;
             }
             // 消えていたあとは、前の場所から滑ってこないようにその場へ出す
-            e.setInterpolationDuration(hidden ? 0 : 1);
-            e.setInterpolationDelay(0);
-            e.setTransformation(new Transformation(
+            jp.mcserver.plugin.Glide.to(e, new Transformation(
                     new Vector3f((float) (f.x + shake + at.at().x()), (float) (f.y + at.at().y()),
                             (float) at.at().z()),
-                    rotation(at.x(), at.y(), at.z()), vector(at.scale()), new Quaternionf()));
+                    rotation(at.x(), at.y(), at.z()), vector(at.scale()), new Quaternionf()),
+                    hidden ? 0 : 1);
         }
         hidden = false;
     }

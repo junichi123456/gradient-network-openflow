@@ -29,6 +29,11 @@ final class Seat {
 
     /** 手に持たせる道具の場所。この番号が選ばれ続けるので、ほかの番号キーは「押した」と分かる。 */
     static final int HAND = 4;
+    /**
+     * カメラの見下ろす角度。向きは 360/256 度刻みでしか送れず、引き具合に合わせて変えると
+     * 画面が上下に跳ねる。元のゲームの範囲（3.3〜4.7度）の中の、ちょうど送れる値に固定する。
+     */
+    private static final double PITCH = 3 * 360 / 256.0;
     private static final int DPAD = 0xf << 12;
     private static final int START = 1 << 9;
     private static final int BACK = 1 << 8;
@@ -209,11 +214,11 @@ final class Seat {
 
     private Location spot(Location origin, Framing framing, double shake) {
         double distance = framing.distanceFor(settings.fov, settings.zoom);
-        double rise = (framing.y - framing.lookY) * distance / framing.distance;
+        double rise = distance * Math.tan(Math.toRadians(PITCH));
         Location at = origin.clone().add(framing.x + (Math.random() - .5) * shake,
                 framing.lookY + rise + (Math.random() - .5) * shake, distance);
         at.setYaw(180);
-        at.setPitch((float) Math.toDegrees(Math.atan2(rise, distance)));
+        at.setPitch((float) PITCH + .001f);
         return at;
     }
 

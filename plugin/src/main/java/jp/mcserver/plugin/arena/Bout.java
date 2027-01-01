@@ -492,10 +492,9 @@ final class Bout {
             bodies[k].glow(glow(f));
             boolean gone = f.state == State.DEAD || phase == Phase.RESULT;
             TextDisplay tag = tags[k];
-            tag.setInterpolationDelay(0);
-            tag.setTransformation(new Transformation(
+            jp.mcserver.plugin.Glide.to(tag, new Transformation(
                     new Vector3f((float) f.x, (float) f.y + 2.75f, 0), new Quaternionf(),
-                    new Vector3f(gone ? 0 : 1.1f), new Quaternionf()));
+                    new Vector3f(gone ? 0 : 1.1f), new Quaternionf()), 1);
         }
         shots();
         sparks.draw();
@@ -549,13 +548,11 @@ final class Bout {
             Vec3 thin = new Vec3(0, 0, 1);
             double length = p.len * (1 + p.pow * .6);
             float scale = (float) body.weaponScale(length);
-            e.setInterpolationDuration(fresh ? 0 : 1);
-            e.setInterpolationDelay(0);
-            e.setTransformation(new Transformation(
+            jp.mcserver.plugin.Glide.to(e, new Transformation(
                     new Vector3f((float) (p.x - tip.x() * length / 2),
                             (float) (p.y - tip.y() * length / 2), .1f),
                     Body.rotation(up.cross(thin), up, thin), new Vector3f(scale),
-                    new Quaternionf()));
+                    new Quaternionf()), fresh ? 0 : 1);
             if (fresh) {
                 e.setGlowColorOverride(Color.fromRGB(side(p.o)));
                 e.setGlowing(true);

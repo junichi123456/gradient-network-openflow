@@ -402,10 +402,8 @@ public final class AttireWearer implements Listener {
                         (float) Math.toRadians(pose.turnDeg().z()));
         BossRig.compensate(placed);
         float scale = (float) (Attire.DISPLAY_SCALE * size);
-        display.setInterpolationDelay(0);
-        display.setInterpolationDuration(duration);
-        display.setTransformation(new Transformation(placed.getTranslation(new Vector3f()),
+        Glide.to(display, new Transformation(placed.getTranslation(new Vector3f()),
                 placed.getNormalizedRotation(new Quaternionf()),
-                new Vector3f(scale, scale, scale), new Quaternionf()));
+                new Vector3f(scale, scale, scale), new Quaternionf()), duration);
     }
 }
