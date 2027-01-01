@@ -47,7 +47,9 @@ public enum Attire {
 
     /** 部位。 */
     public enum Piece {
-        HEAD("helmet"), CHEST("chestplate"), LEGS("leggings"), FEET("boots");
+        HEAD("helmet"), CHEST("chestplate"), LEGS("leggings"), FEET("boots"),
+        /** 馬鎧。 */
+        BODY("horse_armor");
 
         private final String suffix;
 
@@ -85,9 +87,9 @@ public enum Attire {
             return tint;
         }
 
-        /** その素材に、その部位の防具があるか。カメの甲羅は兜だけである。 */
+        /** その素材に、その部位の防具があるか。カメの甲羅は兜だけで、鎖の馬鎧は無い。 */
         public boolean makes(Piece piece) {
-            return this != TURTLE || piece == Piece.HEAD;
+            return this == TURTLE ? piece == Piece.HEAD : this != CHAINMAIL || piece != Piece.BODY;
         }
     }
 
@@ -207,7 +209,12 @@ public enum Attire {
 
     /** 体に沿う絵の名前（{@code raid:} の中）。 */
     public String asset(Plate plate) {
-        return id + "_" + plate.prefix();
+        return asset(plate, Piece.CHEST);
+    }
+
+    /** 体に沿う絵の名前。馬鎧だけは別の絵を使う。 */
+    public String asset(Plate plate, Piece piece) {
+        return id + (piece == Piece.BODY ? "_horse_" : "_") + plate.prefix();
     }
 
     /** 品の絵の名前（{@code raid:} の中）。兜は、かぶると立体になる。 */
@@ -218,6 +225,96 @@ public enum Attire {
     /** 飾りのモデルの名前（{@code raid:} の中）。 */
     public String ornamentModel(Ornament ornament) {
         return "attire/" + id + "/" + ornament.model();
+    }
+
+    // ------------------------------------------------------------------ 馬鎧
+
+    /** 馬鎧の立体の名前。ほかの飾りは、人の外装のものを使い回す。 */
+    private static final String PLATES = "plates";
+
+    /**
+     * 馬鎧が連れてくる飾り。位置は<b>馬の体の画素</b>で、馬の足元から測る。
+     * 最初の1つは胴の鎧で、残りが個体らしさを足す。
+     */
+    public List<Ornament> tack() {
+        Ornament plates = new Ornament(PLATES, Vec3.ZERO, Vec3.ZERO, Motion.STILL);
+        return switch (this) {
+            case KNIGHT, PILGRIM -> List.of(plates);
+            case HOLLOW_GUARD -> List.of(plates,
+                    new Ornament("blade_slim", new Vec3(8.5, 25.5, -8), new Vec3(118, 0, -12), Motion.FLOAT),
+                    new Ornament("blade_slim", new Vec3(-8.5, 25.5, -8), new Vec3(118, 0, 12), Motion.FLOAT),
+                    new Ornament("blade_short", new Vec3(11, 18.5, -10), new Vec3(106, 0, -14), Motion.FLOAT),
+                    new Ornament("blade_short", new Vec3(-11, 18.5, -10), new Vec3(106, 0, 14), Motion.FLOAT));
+            case MAD_KING -> List.of(plates,
+                    new Ornament("halo", new Vec3(0, 27, 16), new Vec3(-52, 0, 0), Motion.STILL));
+            case WEAVER -> List.of(plates,
+                    new Ornament("legs_right", new Vec3(0, 21.5, -7), Vec3.ZERO, Motion.CREEP_RIGHT),
+                    new Ornament("legs_left", new Vec3(0, 21.5, -7), Vec3.ZERO, Motion.CREEP_LEFT));
+        };
+    }
+
+    /** 馬鎧の飾りのモデルの名前（{@code raid:} の中）。 */
+    public String tackModel(Ornament ornament) {
+        return ornament.model().equals(PLATES) ? "attire/" + id + "_horse/" + PLATES : ornamentModel(ornament);
+    }
+
+    /** 個体そのものの地の色に近い素材。落とした馬鎧は、もとの素材によらずこの色で渡す。 */
+    public Plate ownPlate() {
+        return this == KNIGHT || this == HOLLOW_GUARD ? Plate.IRON : Plate.NETHERITE;
+    }
+
+    /** 個体そのものの飾りの色。落とした馬鎧に使う。 */
+    public int ownDye() {
+        return switch (this) {
+            case KNIGHT -> 0x3C44AA;
+            case HOLLOW_GUARD -> 0x8932B8;
+            case MAD_KING -> 0xFED83D;
+            case PILGRIM -> 0x169C9C;
+            case WEAVER -> 0xB02E26;
+        };
+    }
+
+    /** 馬の体の1画素の長さ（ブロック）。馬は 1.1 倍で描かれるが、ゾンビホースとスケルトンホースは等倍である。 */
+    public static double horsePixel(boolean undead) {
+        return (undead ? 1 : 1.1) / 16;
+    }
+
+    /** 乗った人の足元の高さ（ブロック。馬の足元から）。飾りも同じ所へ乗る。 */
+    public static double horseSeat(boolean undead) {
+        return undead ? 1.31875 : 1.44375;
+    }
+
+    /** 画面の外かを見分ける箱の幅（ブロック）。 */
+    public static final double TACK_WIDTH = 3.4;
+
+    /** 画面の外かを見分ける箱の高さ（ブロック。{@link #horseSeat} から。負なら下へ）。 */
+    public static double tackReach(Ornament ornament) {
+        return ornament.at().y() > 22 ? 1.0 : -1.5;
+    }
+
+    /** 後ろ脚で立ったとき、乗っている人の目の前へ来る飾りか。首より前の高い所にあるもの。 */
+    public static boolean blocksRider(Ornament ornament) {
+        return ornament.at().z() > 10 && ornament.at().y() > 22;
+    }
+
+    /** 後ろ脚で立つときの、胴の回る中心と角度。 */
+    private static final Vec3 HAUNCH = new Vec3(0, 13, -5);
+    private static final double REARING = -45;
+
+    /**
+     * 馬鎧の飾りの姿勢。
+     *
+     * @param rearing 後ろ脚で立っているか
+     */
+    public Pose poseTack(int index, long tick, boolean rearing) {
+        Pose pose = sway(tack().get(index), index, tick, 0);
+        if (!rearing) {
+            return pose;
+        }
+        double a = Math.toRadians(REARING);
+        Vec3 arm = pose.at().minus(HAUNCH);
+        return new Pose(HAUNCH.plus(new Vec3(arm.x(), arm.y() * Math.cos(a) - arm.z() * Math.sin(a),
+                arm.y() * Math.sin(a) + arm.z() * Math.cos(a))), pose.turnDeg().plus(new Vec3(REARING, 0, 0)));
     }
 
     /** 鍛治型の絵の名前（{@code raid:} の中）。 */
@@ -250,7 +347,18 @@ public enum Attire {
      * @param crouch しゃがんでいるか
      */
     public Pose pose(int index, long tick, double speed, boolean crouch) {
-        Ornament ornament = ornaments.get(index);
+        Pose pose = sway(ornaments.get(index), index, tick, speed);
+        if (!crouch) {
+            return pose;
+        }
+        double a = Math.toRadians(CROUCH);
+        Vec3 at = pose.at();
+        return new Pose(new Vec3(at.x(), at.y() * Math.cos(a) - at.z() * Math.sin(a),
+                at.y() * Math.sin(a) + at.z() * Math.cos(a)), pose.turnDeg().plus(new Vec3(CROUCH, 0, 0)));
+    }
+
+    /** 飾りの動き方だけを反映した姿勢。 */
+    private static Pose sway(Ornament ornament, int index, long tick, double speed) {
         Vec3 at = ornament.at();
         Vec3 turn = ornament.leanDeg();
         double wave = Math.sin(tick * 2 * Math.PI / 80 + index * 1.9);
@@ -265,12 +373,6 @@ public enum Attire {
             case CREEP_LEFT -> turn = turn.plus(new Vec3(0, wave * 3, wave * 2));
             default -> {
             }
-        }
-        if (crouch) {
-            double a = Math.toRadians(CROUCH);
-            at = new Vec3(at.x(), at.y() * Math.cos(a) - at.z() * Math.sin(a),
-                    at.y() * Math.sin(a) + at.z() * Math.cos(a));
-            turn = new Vec3(turn.x() + CROUCH, turn.y(), turn.z());
         }
         return new Pose(at, turn);
     }

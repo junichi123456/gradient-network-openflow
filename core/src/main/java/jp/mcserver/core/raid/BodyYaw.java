@@ -50,6 +50,19 @@ public final class BodyYaw {
         return body;
     }
 
+    /**
+     * 馬などに乗っているあいだの1tick。体は乗り物の向きを向き、首が大きく回ると少しつられる。
+     *
+     * @return 体の向き（度）
+     */
+    public double ride(double headYaw, double newX, double newZ, double mountYaw) {
+        x = newX;
+        z = newZ;
+        double twist = Math.clamp(wrap(headYaw - mountYaw), -85, 85);
+        body = wrap(headYaw - twist + (Math.abs(twist) > 50 ? twist * 0.2 : 0));
+        return body;
+    }
+
     /** −180〜180 に収める。 */
     public static double wrap(double degrees) {
         double turned = degrees % 360;

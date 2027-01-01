@@ -30,7 +30,7 @@ import org.bukkit.plugin.Plugin;
 /**
  * 鍛治型で防具の外装を変える（§12.4）。
  *
- * <p>鍛冶台に<b>鍛治型＋防具＋染料</b>を置くと、性能・耐久・エンチャント・名前はそのままに、
+ * <p>鍛冶台に<b>鍛治型＋防具か馬鎧＋染料</b>を置くと、性能・耐久・エンチャント・名前はそのままに、
  * 見た目だけが変わった防具ができる。バニラの鎧装飾と同じく、鍛治型は1つ使うごとに無くなる。
  *
  * <p>見た目は品の部品（data component）だけで変えている。プラグインを外しても品は残り、
@@ -102,10 +102,25 @@ final class AttireForge implements Listener {
 
     /** 防具に外装をかける。防具でなければ null。すでに別の外装があれば置き換える。 */
     ItemStack dress(ItemStack armor, Attire attire, Color dye) {
-        Attire.Garment garment = garment(armor.getType()).orElse(null);
-        if (garment == null) {
-            return null;
+        return garment(armor.getType()).map(garment -> dress(armor, garment, attire, dye)).orElse(null);
+    }
+
+    /**
+     * 個体が落とした馬鎧に、その個体の外装をかける。ほかの品はそのまま返す。
+     *
+     * <p>性能はもとの馬鎧のままだが、地の色だけは個体の色にする。「個体の馬鎧」として渡す品なので、
+     * ダイヤの色をしていると誰の馬鎧か分からない。鍛治型で仕立て直すと、素材の色に戻る。
+     */
+    ItemStack trophy(ItemStack stack) {
+        if (!"horse_armor".equals(RaidLoot.idOf(stack, plugin))) {
+            return stack;
         }
+        return Attire.of(String.valueOf(RaidLoot.speciesOf(stack, plugin)))
+                .map(attire -> dress(stack, new Attire.Garment(attire.ownPlate(), Attire.Piece.BODY), attire,
+                        Color.fromRGB(attire.ownDye()))).orElse(stack);
+    }
+
+    private ItemStack dress(ItemStack armor, Attire.Garment garment, Attire attire, Color dye) {
         ItemStack made = undress(armor);
         made.setAmount(1);
         ItemMeta meta = made.getItemMeta();
@@ -120,7 +135,7 @@ final class AttireForge implements Listener {
         if (worn != null) {
             // 兜は体に沿う絵を外す。絵が無いと、クライアントは品のモデルそのものを頭にかぶせて描く
             made.setData(DataComponentTypes.EQUIPPABLE, worn.toBuilder().assetId(
-                    worn.slot() == EquipmentSlot.HEAD ? null : raid(attire.asset(garment.plate()))));
+                    worn.slot() == EquipmentSlot.HEAD ? null : raid(attire.asset(garment.plate(), garment.piece()))));
         }
         made.setData(DataComponentTypes.ITEM_MODEL, raid(attire.itemModel(garment.plate(), garment.piece())));
         made.setData(DataComponentTypes.CUSTOM_MODEL_DATA, CustomModelData.customModelData()
@@ -208,17 +223,30 @@ final class AttireForge implements Listener {
         return made;
     }
 
+    /** その個体が落とす馬鎧。 */
+    ItemStack trophy(Attire attire) {
+        java.util.Random random = new java.util.Random();
+        return trophy(RaidLoot.build(java.util.stream.Stream.generate(() -> RaidDrop.roll(random, attire.id()))
+                .flatMap(List::stream).filter(grant -> grant.id().equals("horse_armor")).findFirst().orElseThrow(),
+                attire.id(), plugin));
+    }
+
     /** 4部位の一式（兜・胸当て・脚・靴の順）。素材の名前が違えば null。 */
     ItemStack[] suit(Attire attire, String plate, Color dye) {
         ItemStack[] made = new ItemStack[4];
-        for (Attire.Piece piece : Attire.Piece.values()) {
-            Material material = Material.matchMaterial(
-                    (plate + "_" + piece.suffix()).toUpperCase(Locale.ROOT));
-            if (material == null || garment(material).isEmpty()) {
+        for (int i = 0; i < made.length; i++) {
+            made[i] = made(attire, plate, Attire.Piece.values()[i], dye);
+            if (made[i] == null) {
                 return null;
             }
-            made[piece.ordinal()] = dress(new ItemStack(material), attire, dye);
         }
         return made;
+    }
+
+    /** 仕立て済みの1品。その素材に、その部位の品が無ければ null。 */
+    ItemStack made(Attire attire, String plate, Attire.Piece piece, Color dye) {
+        Material material = Material.matchMaterial((plate + "_" + piece.suffix()).toUpperCase(Locale.ROOT));
+        return material == null || garment(material).isEmpty() ? null
+                : dress(new ItemStack(material), attire, dye);
     }
 }

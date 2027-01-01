@@ -84,6 +84,9 @@ final class AttireBaker {
                 double halfX, double halfZ, double[] fill) {
     }
 
+    /** 馬鎧の絵の層の名前。展開図の縦が、人の防具の2倍ある。 */
+    static final String HORSE = "horse_body";
+
     private static final int PADDING = 1;
     /** 展開図の1画素を、何画素で描くか。 */
     static final int SKIN_DENSITY = 8;
@@ -520,12 +523,12 @@ final class AttireBaker {
         Map<Placed, Target> targets = new IdentityHashMap<>();
         Map<String, double[][][]> drawn = new java.util.LinkedHashMap<>();
         for (var entry : bands.entrySet()) {
-            double[][][] sheet = new double[32 * SKIN_DENSITY][64 * SKIN_DENSITY][];
+            double[][][] sheet = new double[(entry.getKey().equals(HORSE) ? 64 : 32) * SKIN_DENSITY][64 * SKIN_DENSITY][];
             for (Object[] box : entry.getValue()) {
                 for (Band band : (Band[]) box[1]) {
                     band.parts().forEach(part -> targets.computeIfAbsent(part, Target::new));
                 }
-                trace(sheet, (int[]) box[0], (Band[]) box[1], targets);
+                trace(sheet, (int[]) box[0], (Band[]) box[1], targets, entry.getKey().equals(HORSE));
             }
             drawn.put(entry.getKey(), sheet);
         }
@@ -535,7 +538,7 @@ final class AttireBaker {
             Path folder = base.resolve("textures/entity/equipment/" + entry.getKey());
             double[][][] sheet = entry.getValue();
             for (Attire.Plate plate : Attire.Plate.values()) {
-                if (plate.makes(Attire.Piece.CHEST)) {
+                if (plate.makes(entry.getKey().equals(HORSE) ? Attire.Piece.BODY : Attire.Piece.CHEST)) {
                     save(layer(sheet, reference, plate.tint(), false),
                             folder.resolve(id + "_" + plate.prefix() + ".png"));
                 }
@@ -562,7 +565,8 @@ final class AttireBaker {
     }
 
     /** 箱の6面へ、外から見た彫刻を写す。 */
-    private void trace(double[][][] sheet, int[] box, Band[] parts, Map<Placed, Target> targets) {
+    /** @param lids 上と下の面も、埋める色が無くても写すか。人の体では見えないが、馬の顔と背は上から見える */
+    private void trace(double[][][] sheet, int[] box, Band[] parts, Map<Placed, Target> targets, boolean lids) {
         int u = box[0];
         int v = box[1];
         int w = box[2];
@@ -595,7 +599,7 @@ final class AttireBaker {
                         default -> 1 - 2 * t;
                     };
                     double down = face == 4 ? 0.01 : face == 5 ? h - 0.01 : t * h;
-                    double[] pixel = look(parts, targets, x, down, z, outward[face], face >= 4);
+                    double[] pixel = look(parts, targets, x, down, z, outward[face], face >= 4, lids);
                     if (pixel != null) {
                         sheet[faces[face][1] * SKIN_DENSITY + row]
                                 [faces[face][0] * SKIN_DENSITY + column] = pixel;
@@ -606,9 +610,9 @@ final class AttireBaker {
     }
 
     private double[] look(Band[] bands, Map<Placed, Target> targets, double x, double down,
-                          double z, double[] outward, boolean lid) {
+                          double z, double[] outward, boolean lid, boolean lids) {
         for (Band band : bands) {
-            if (lid && band.fill() == null || down < band.from() || down >= band.to()) {
+            if (lid && !lids && band.fill() == null || down < band.from() || down >= band.to()) {
                 continue;
             }
             double t = (down - band.from()) / (band.to() - band.from());

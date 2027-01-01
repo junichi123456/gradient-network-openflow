@@ -22,6 +22,7 @@ public final class AttireTests {
         body(t);
         pack(t);
         reach(t);
+        tack(t);
     }
 
     private static void names(BiConsumer<String, Boolean> t) {
@@ -31,8 +32,12 @@ public final class AttireTests {
                 .filter(g -> g.plate() == Attire.Plate.GOLD && g.piece() == Attire.Piece.FEET).isPresent());
         t.accept("カメの甲羅は兜として読める", Attire.garment("turtle_helmet").isPresent());
         t.accept("カメの胸当ては無い", Attire.garment("turtle_chestplate").isEmpty());
-        t.accept("剣と馬鎧とエリトラは防具として読まない", Attire.garment("iron_sword").isEmpty()
-                && Attire.garment("iron_horse_armor").isEmpty() && Attire.garment("elytra").isEmpty());
+        t.accept("馬鎧は、革・銅・鉄・金・ダイヤ・ネザライトの6つを読む", java.util.Arrays.stream(Attire.Plate.values())
+                .filter(plate -> Attire.garment(plate.prefix() + "_horse_armor")
+                        .filter(g -> g.piece() == Attire.Piece.BODY).isPresent()).count() == 6
+                && Attire.garment("chainmail_horse_armor").isEmpty() && Attire.garment("turtle_horse_armor").isEmpty());
+        t.accept("剣とエリトラは防具として読まない", Attire.garment("iron_sword").isEmpty()
+                && Attire.garment("elytra").isEmpty());
         Set<String> models = new HashSet<>();
         int count = 0;
         for (Attire attire : Attire.values()) {
@@ -45,7 +50,7 @@ public final class AttireTests {
                 }
             }
         }
-        t.accept("5体×29品の絵の名前が重ならない", count == 5 * 29 && models.size() == count);
+        t.accept("5体×35品の絵の名前が重ならない", count == 5 * 35 && models.size() == count);
         t.accept("外装の識別子は、ドロップ品の付け札と同じ", Attire.of(MadKingDefinition.ID).isPresent()
                 && Attire.of(PilgrimDefinition.ID).isPresent() && Attire.of(WeaverDefinition.ID).isPresent()
                 && Attire.of("hollow_guard").isPresent() && Attire.of("knight").isPresent()
@@ -132,6 +137,10 @@ public final class AttireTests {
     private static void pack(BiConsumer<String, Boolean> t) {
         Path raid = Path.of("..", "resourcepack", "assets", "raid");
         Set<String> missing = new HashSet<>();
+        for (String icon : new String[] {"horse_armor", "template"}) {
+            need(missing, raid.resolve("models/attire/" + icon + ".json"));
+            need(missing, raid.resolve("textures/item/attire/" + icon + ".png"));
+        }
         for (Attire attire : Attire.values()) {
             need(missing, raid.resolve("items/" + attire.templateModel() + ".json"));
             need(missing, raid.resolve("models/attire/" + attire.id() + "/helm.json"));
@@ -140,6 +149,11 @@ public final class AttireTests {
                 need(missing, raid.resolve("items/" + attire.ornamentModel(ornament) + ".json"));
                 need(missing, raid.resolve("models/" + attire.ornamentModel(ornament) + ".json"));
             }
+            for (Attire.Ornament ornament : attire.tack()) {
+                need(missing, raid.resolve("items/" + attire.tackModel(ornament) + ".json"));
+                need(missing, raid.resolve("models/" + attire.tackModel(ornament) + ".json"));
+            }
+            need(missing, raid.resolve("textures/entity/equipment/horse_body/" + attire.id() + "_horse_dye.png"));
             for (String layer : new String[] {"humanoid", "humanoid_leggings"}) {
                 need(missing, raid.resolve("textures/entity/equipment/" + layer + "/" + attire.id() + "_dye.png"));
             }
@@ -148,6 +162,11 @@ public final class AttireTests {
                     if (plate.makes(piece)) {
                         need(missing, raid.resolve("items/" + attire.itemModel(plate, piece) + ".json"));
                     }
+                }
+                if (plate.makes(Attire.Piece.BODY)) {
+                    String asset = attire.asset(plate, Attire.Piece.BODY);
+                    need(missing, raid.resolve("equipment/" + asset + ".json"));
+                    need(missing, raid.resolve("textures/entity/equipment/horse_body/" + asset + ".png"));
                 }
                 if (plate.makes(Attire.Piece.CHEST)) {
                     need(missing, raid.resolve("equipment/" + attire.asset(plate) + ".json"));
@@ -197,6 +216,62 @@ public final class AttireTests {
         }
         t.accept("飾りは、画面の外かを見分ける箱に収まる" + (over.isEmpty() ? "" : " はみ出し: " + over),
                 over.isEmpty());
+    }
+
+    /** 馬鎧の飾り。 */
+    private static void tack(BiConsumer<String, Boolean> t) {
+        List<String> over = new ArrayList<>();
+        Set<String> seat = new HashSet<>();
+        boolean steady = true;
+        for (Attire attire : Attire.values()) {
+            for (int i = 0; i < attire.tack().size(); i++) {
+                Attire.Ornament ornament = attire.tack().get(i);
+                List<Vec3> corners = corners(Path.of("..", "resourcepack", "assets", "raid", "models",
+                        attire.tackModel(ornament) + ".json"));
+                double pixel = Attire.horsePixel(false);
+                double rise = Attire.horseSeat(false);
+                double worst = corners.isEmpty() ? 99 : 0;
+                for (int k = 0; k < 2 * 20; k++) {
+                    Attire.Pose pose = attire.poseTack(i, k / 2 * 13L, k % 2 == 1);
+                    Skeleton.Mat4 placed = Skeleton.local(new Transform(pose.at().times(pixel), pose.turnDeg(),
+                            Vec3.ONE), Transform.IDENTITY);
+                    for (Vec3 corner : corners) {
+                        Vec3 c = corner.times(pixel / Attire.PIXEL);
+                        Vec3 at = placed.position().plus(placed.axis(0).times(c.x())).plus(placed.axis(1).times(c.y()))
+                                .plus(placed.axis(2).times(c.z()));
+                        double y = at.y() - rise;
+                        // 後ろ脚で立つのは一瞬なので、箱は立っている姿で確かめる
+                        if (k % 2 == 0) {
+                            worst = Math.max(worst, Math.max(
+                                    Math.max(Math.min(0, Attire.tackReach(ornament)) - SLACK - y,
+                                            y - Math.max(0, Attire.tackReach(ornament)) - SLACK),
+                                    Math.hypot(at.x(), at.z()) - Attire.TACK_WIDTH / 2 - SLACK));
+                            // 鞍に座る人の腰と脚（鞍の上、左右 0.35、前後 0.25）
+                            if (y > 0.05 && y < 1 && Math.abs(at.x()) < 0.35 && Math.abs(at.z()) < 0.25) {
+                                seat.add(attire.id() + "/" + ornament.model());
+                            }
+                        }
+                    }
+                }
+                if (worst > PARDON) {
+                    over.add(String.format("%s/%s %.2f", attire.id(), ornament.model(), worst));
+                }
+                steady &= ornament.motion() != Attire.Motion.STILL
+                        || attire.poseTack(i, 0, false).equals(attire.poseTack(i, 77, false));
+            }
+        }
+        t.accept("馬鎧の飾りは、画面の外かを見分ける箱に収まる" + (over.isEmpty() ? "" : " はみ出し: " + over), over.isEmpty());
+        t.accept("馬鎧の飾りは、鞍に座る人に刺さらない" + (seat.isEmpty() ? "" : " " + seat), seat.isEmpty());
+        t.accept("馬鎧の板は動かない", steady);
+        Attire.Pose rest = Attire.MAD_KING.poseTack(1, 0, false);
+        Attire.Pose rear = Attire.MAD_KING.poseTack(1, 0, true);
+        t.accept("後ろ脚で立つと、首まわりの輪は持ち上がって後ろへ下がる", rear.at().y() > rest.at().y() + 5
+                && rear.at().z() < rest.at().z() && rear.turnDeg().x() == rest.turnDeg().x() - 45);
+        t.accept("立ち上がったとき騎手の目の前へ来るのは、首まわりの輪だけ", java.util.Arrays.stream(Attire.values())
+                .flatMap(a -> a.tack().stream()).filter(Attire::blocksRider).map(Attire.Ornament::model).toList()
+                .equals(List.of("halo")));
+        BodyYaw ride = new BodyYaw(0, 0, 0);
+        t.accept("馬に乗ると、体は馬の向きを向く", ride.ride(30, 0, 0, 0) == 0 && Math.abs(ride.ride(-170, 0, 0, 170) - 170) < 1e-9);
     }
 
     private static final Pattern ELEMENT = Pattern.compile("\"from\": \\[([^\\]]+)\\], \"to\": \\[([^\\]]+)\\]"

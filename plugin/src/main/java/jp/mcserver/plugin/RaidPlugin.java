@@ -83,6 +83,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
 
     /** 外装の背の飾り。 */
     private final AttireWearer wearer = new AttireWearer(this, forge);
+    private final AttireSteed steed = new AttireSteed(this, forge);
 
     /** ドロップの抽選に使う乱数。 */
     private final java.util.Random random = new java.util.Random();
@@ -136,6 +137,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(wearer, this);
         forge.register();
         wearer.enable();
+        steed.enable();
         // 地下鉄インフラ（rail_infra_spec.md）。レイドとは独立な別系統
         rail.enable();
         // 世界協議（world_council_spec.md）。国庫データは rail が開いた NationLedger を共有する
@@ -165,6 +167,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         despawnAll();
         fieldBlocks.restoreAll();
         wearer.disable();
+        steed.disable();
         forge.unregister();
         pack.disable();
         if (worldCouncil != null) {
@@ -362,10 +365,11 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
             player.sendMessage("防具を外し、持ち物へ戻しました");
             return;
         }
-        if (attire == null || !Set.of("template", "wear", "stand").contains(what)) {
+        if (attire == null || !Set.of("template", "wear", "stand", "horse").contains(what)) {
             player.sendMessage("§7/raid attire template <個体> [個数] … 鍛治型を受け取る");
             player.sendMessage("§7/raid attire wear <個体> [素材] [染料] … 仕立て済みの一式を着る");
             player.sendMessage("§7/raid attire stand <個体> [素材] [染料] … 仕立て済みの一式を着た防具立てを置く");
+            player.sendMessage("§7/raid attire horse <個体> [素材] [染料] … 馬鎧を着た馬を出す（素材を省くと、個体が落とす馬鎧）");
             player.sendMessage("§7/raid attire off … 防具を外して持ち物へ戻す");
             player.sendMessage("§7個体: knight / hollow / king / pilgrim / weaver　"
                     + "素材: leather copper chainmail iron golden diamond netherite　染料: red blue など");
@@ -386,6 +390,25 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         Color dye = AttireForge.dye(args.length > 4 ? ItemStack.of(
                 java.util.Objects.requireNonNullElse(Material.matchMaterial(args[4] + "_dye"), Material.STONE))
                 : ItemStack.of(Material.RED_DYE));
+        if (what.equals("horse")) {
+            ItemStack armor = dye == null ? null
+                    : args.length > 3 ? forge.made(attire, args[3], Attire.Piece.BODY, dye) : forge.trophy(attire);
+            if (armor == null) {
+                player.sendMessage("§c素材か染料の名前が違います。鎖の馬鎧はありません（例: /raid attire horse weaver netherite red）");
+                return;
+            }
+            Location at = player.getLocation();
+            at.setPitch(0);
+            at.getWorld().spawn(at, org.bukkit.entity.Horse.class, horse -> {
+                horse.setAdult();
+                horse.setTamed(true);
+                horse.setOwner(player);
+                horse.getInventory().setSaddle(new ItemStack(Material.SADDLE));
+                horse.getInventory().setArmor(armor);
+            });
+            player.sendMessage("§6" + attire.title() + "§rの馬鎧を着た馬です");
+            return;
+        }
         ItemStack[] suit = dye == null ? null
                 : forge.suit(attire, args.length > 3 ? args[3] : "netherite", dye);
         if (suit == null) {
@@ -542,7 +565,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
             }
             List<String> got = new ArrayList<>();
             for (var grant : RaidDrop.roll(random, boss.speciesId())) {
-                RaidLoot.give(player, RaidLoot.build(grant, boss.speciesId(), this));
+                RaidLoot.give(player, forge.trophy(RaidLoot.build(grant, boss.speciesId(), this)));
                 got.add(grant.displayName()
                         + (grant.amount() > 1 ? " ×" + grant.amount() : ""));
             }

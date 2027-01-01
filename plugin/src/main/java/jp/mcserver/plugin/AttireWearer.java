@@ -62,7 +62,7 @@ public final class AttireWearer implements Listener {
     private static final int TUCK = 20;
 
     /** 飾りの実体に付ける札。 */
-    private static final String MARK = "raid_attire";
+    static final String MARK = "raid_attire";
 
     /**
      * 1人の体の向き。<b>着ていないあいだも追い続ける。</b>着た瞬間から数え始めると、
@@ -171,7 +171,9 @@ public final class AttireWearer implements Listener {
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             Location at = player.getLocation();
             Stance stance = stances.computeIfAbsent(player.getUniqueId(), id -> new Stance(at));
-            stance.yaw = (float) stance.body.tick(at.getYaw(), at.getX(), at.getZ(), stance.swing > 0);
+            stance.yaw = (float) (player.getVehicle() instanceof LivingEntity mount
+                    ? stance.body.ride(at.getYaw(), at.getX(), at.getZ(), mount.getBodyYaw())
+                    : stance.body.tick(at.getYaw(), at.getX(), at.getZ(), stance.swing > 0));
             stance.swing = Math.max(0, stance.swing - 1);
             follow(player, at, stance.yaw);
         }
@@ -264,7 +266,7 @@ public final class AttireWearer implements Listener {
                 };
     }
 
-    private static double scale(LivingEntity entity) {
+    static double scale(LivingEntity entity) {
         AttributeInstance scale = entity.getAttribute(Attribute.SCALE);
         return scale == null ? 1 : scale.getValue();
     }
@@ -338,29 +340,43 @@ public final class AttireWearer implements Listener {
         Location place = at.clone();
         place.setPitch(0);
         for (Attire.Ornament ornament : worn.attire.ornaments()) {
-            ItemStack item = new ItemStack(Material.PAPER);
-            item.setData(DataComponentTypes.ITEM_MODEL,
-                    new NamespacedKey("raid", worn.attire.ornamentModel(ornament)));
-            // 色は胸当てからそのまま写す（素材の色と染料の色）
-            CustomModelData plate = worn.chest.getData(DataComponentTypes.CUSTOM_MODEL_DATA);
-            if (plate != null) {
-                item.setData(DataComponentTypes.CUSTOM_MODEL_DATA, plate);
-            }
-            DyedItemColor dye = worn.chest.getData(DataComponentTypes.DYED_COLOR);
-            if (dye != null) {
-                item.setData(DataComponentTypes.DYED_COLOR, dye);
-            }
-            worn.displays.add(place.getWorld().spawn(place, ItemDisplay.class, entity -> {
-                entity.setItemStack(item);
-                entity.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
-                entity.setPersistent(false);
-                entity.addScoreboardTag(MARK);
-                entity.setTeleportDuration(1);
-                // 大きさを伝えないと、画面の外にあっても毎コマ描かれる
-                entity.setDisplayWidth((float) (Attire.REACH_WIDTH * size));
-                entity.setDisplayHeight((float) (ornament.reach() * size));
-            }));
+            worn.displays.add(display(place, worn.attire.ornamentModel(ornament), worn.chest,
+                    Attire.REACH_WIDTH * size, ornament.reach() * size, 1));
         }
+    }
+
+    /**
+     * 飾り1つの実体。
+     *
+     * @param model  モデルの名前（{@code raid:} の中）
+     * @param source 色を写す元の防具
+     * @param width  画面の外かを見分ける箱の幅
+     * @param height 同じ箱の高さ。負なら下へ伸びる
+     * @param glide  動かしたとき、描画側が間を埋める長さ（tick）
+     */
+    static ItemDisplay display(Location place, String model, ItemStack source, double width, double height,
+                               int glide) {
+        ItemStack item = new ItemStack(Material.PAPER);
+        item.setData(DataComponentTypes.ITEM_MODEL, new NamespacedKey("raid", model));
+        // 色は防具からそのまま写す（素材の色と染料の色）
+        CustomModelData plate = source.getData(DataComponentTypes.CUSTOM_MODEL_DATA);
+        if (plate != null) {
+            item.setData(DataComponentTypes.CUSTOM_MODEL_DATA, plate);
+        }
+        DyedItemColor dye = source.getData(DataComponentTypes.DYED_COLOR);
+        if (dye != null) {
+            item.setData(DataComponentTypes.DYED_COLOR, dye);
+        }
+        return place.getWorld().spawn(place, ItemDisplay.class, entity -> {
+            entity.setItemStack(item);
+            entity.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+            entity.setPersistent(false);
+            entity.addScoreboardTag(MARK);
+            entity.setTeleportDuration(glide);
+            // 大きさを伝えないと、画面の外にあっても毎コマ描かれる
+            entity.setDisplayWidth((float) width);
+            entity.setDisplayHeight((float) height);
+        });
     }
 
     /**
@@ -371,21 +387,25 @@ public final class AttireWearer implements Listener {
     private void pose(Worn worn, long when, int duration, Vec3 base, double pixel, double size) {
         for (int i = 0; i < worn.displays.size(); i++) {
             Attire.Pose pose = worn.attire.pose(i, when, worn.speed, worn.crouch);
-            Matrix4f placed = new Matrix4f()
-                    .translate((float) (base.x() + pose.at().x() * pixel),
-                            (float) (base.y() + pose.at().y() * pixel),
-                            (float) (base.z() + pose.at().z() * pixel))
-                    .rotateXYZ((float) Math.toRadians(pose.turnDeg().x()),
-                            (float) Math.toRadians(pose.turnDeg().y()),
-                            (float) Math.toRadians(pose.turnDeg().z()));
-            BossRig.compensate(placed);
-            float scale = (float) (Attire.DISPLAY_SCALE * size);
-            ItemDisplay display = worn.displays.get(i);
-            display.setInterpolationDelay(0);
-            display.setInterpolationDuration(duration);
-            display.setTransformation(new Transformation(placed.getTranslation(new Vector3f()),
-                    placed.getNormalizedRotation(new Quaternionf()),
-                    new Vector3f(scale, scale, scale), new Quaternionf()));
+            place(worn.displays.get(i), pose, base, pixel, size, duration);
         }
+    }
+
+    /** 飾り1つを、{@code duration} をかけてその姿勢へ動かす。 */
+    static void place(ItemDisplay display, Attire.Pose pose, Vec3 base, double pixel, double size, int duration) {
+        Matrix4f placed = new Matrix4f()
+                .translate((float) (base.x() + pose.at().x() * pixel),
+                        (float) (base.y() + pose.at().y() * pixel),
+                        (float) (base.z() + pose.at().z() * pixel))
+                .rotateXYZ((float) Math.toRadians(pose.turnDeg().x()),
+                        (float) Math.toRadians(pose.turnDeg().y()),
+                        (float) Math.toRadians(pose.turnDeg().z()));
+        BossRig.compensate(placed);
+        float scale = (float) (Attire.DISPLAY_SCALE * size);
+        display.setInterpolationDelay(0);
+        display.setInterpolationDuration(duration);
+        display.setTransformation(new Transformation(placed.getTranslation(new Vector3f()),
+                placed.getNormalizedRotation(new Quaternionf()),
+                new Vector3f(scale, scale, scale), new Quaternionf()));
     }
 }

@@ -67,8 +67,8 @@ final class RaidLoot {
         return switch (id) {
             case "banner_pattern" -> List.of(proof, "§8旗に織り込める");
             case "smithing_template" -> List.of(proof,
-                    "§7鍛冶台で防具と染料に合わせると、外装が変わる",
-                    "§8地の色は防具の素材、飾りの色は染料で決まる。性能は変わらない",
+                    "§7鍛冶台で防具か馬鎧と、染料に合わせると外装が変わる",
+                    "§8地の色は素材、飾りの色は染料で決まる。性能は変わらない",
                     "§c複製できない", "§84部位を揃えるには4度討たねばならない");
             case "solo_permit" -> List.of("§7" + RaidDrop.bossName(species) + "への単身討伐に挑める",
                     "§8開催期間の外でも使える／ソロ限定");

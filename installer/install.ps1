@@ -329,5 +329,5 @@ if ($Client) {
 Write-Host "  3. 初めてなら、サーバーの画面で op <自分の名前> と入力する"
 Write-Host "  4. リソースパックを使うか聞かれたら「はい」を選ぶ（個体の見た目が自動で届く）"
 Write-Host "  5. ゲーム内で /raid warp → /raid spawn weaver（巡礼者は /raid spawn pilgrim、狂王は /raid spawn king、騎士は /raid spawn、衛士は /raid spawn hollow）"
-Write-Host "  6. 鍛治型の外装は /raid attire wear weaver netherite red のように打つと着られる（/raid attire で使い方が出る）"
+Write-Host "  6. 鍛治型の外装は /raid attire wear weaver netherite red のように打つと着られる（/raid attire で使い方が出る）。馬鎧は /raid attire horse king"
 exit 0

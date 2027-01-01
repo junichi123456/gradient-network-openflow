@@ -55,6 +55,7 @@ final class AttirePack {
                 case WEAVER -> weaver();
             };
             baker.write(root);
+            BardingPack.of(attire).write(root);
             describe(root.resolve("assets/raid"), attire);
         }
     }
@@ -151,6 +152,45 @@ final class AttirePack {
 
     private static final Tone NONE = new Tone(OWN, 0);
 
+    /** 個体の素材ごとの塗り分け。防具と馬鎧で同じものを使う。 */
+    static AttireBaker.Palette palette(Attire attire) {
+        return switch (attire) {
+            case KNIGHT, HOLLOW_GUARD -> (finish, color) -> ivory(finish);
+            case MAD_KING -> (finish, color) -> switch (finish) {
+                case OBSIDIAN, CUIRASS, STEEL -> gold(color) ? new Tone(DYE, 1) : new Tone(PLATE, 0.62);
+                case BRONZE -> new Tone(PLATE, 1);
+                case SHROUD, TATTER -> gold(color) ? new Tone(PLATE, 1) : new Tone(DYE, 0.8);
+                case AURUM, AMETHYST -> new Tone(DYE, 1);
+                case FRAME -> new Tone(OWN, 1);
+                default -> NONE;
+            };
+            case PILGRIM -> (finish, color) -> switch (finish) {
+                case ROBE, SILK -> gold(color) ? new Tone(DYE, 1) : new Tone(PLATE, 0.52);
+                case BROCADE -> color[0] > 60 && color[0] > color[2] * 1.25
+                        ? new Tone(DYE, 0.95) : new Tone(PLATE, 0.45);
+                case WICKER -> gold(color) ? new Tone(DYE, 1) : new Tone(PLATE, 0.60);
+                case JADE, GEM -> new Tone(DYE, 0.9);
+                case GILT, BRASS -> new Tone(PLATE, 1);
+                case LEATHER -> new Tone(PLATE, 0.55);
+                case STAVE -> new Tone(OWN, 1);
+                default -> NONE;
+            };
+            case WEAVER -> (finish, color) -> switch (finish) {
+                case COURT -> new Tone(PLATE, 0.50);
+                case CHITIN -> new Tone(PLATE, 0.52);
+                case LACQUER -> new Tone(PLATE, 0.50);
+                case THREAD -> new Tone(PLATE, 1);
+                case CRIMSON, PETAL, RUBY -> new Tone(DYE, 0.92);
+                case VIOLET -> new Tone(DYE, 0.6);
+                case GAUZE -> new Tone(DYE, 1);
+                case PEARL -> new Tone(OWN, 1);
+                // 肌のところは、体に沿う下地で覆う（着ている人の服や肌を透かさない）
+                case FLESH -> new Tone(PLATE, 0.40);
+                default -> NONE;
+            };
+        };
+    }
+
     // ------------------------------------------------------------------ 反骨裂きの騎士・虚刃の衛士
 
     private static Tone ivory(Finish finish) {
@@ -166,7 +206,7 @@ final class AttirePack {
     }
 
     private static AttireBaker knight() {
-        AttireBaker baker = new AttireBaker(Attire.KNIGHT.id(), (finish, color) -> ivory(finish));
+        AttireBaker baker = new AttireBaker(Attire.KNIGHT.id(), palette(Attire.KNIGHT));
         double k = 1.32;
         baker.add(new Solid("helm", List.of(
                 new Placed(KnightSculpture.of("頭", false), new Vec3(0, 0.1, 1.2), Vec3.ZERO, 1),
@@ -186,7 +226,7 @@ final class AttirePack {
     }
 
     private static AttireBaker guard() {
-        AttireBaker baker = new AttireBaker(Attire.HOLLOW_GUARD.id(), (finish, color) -> ivory(finish));
+        AttireBaker baker = new AttireBaker(Attire.HOLLOW_GUARD.id(), palette(Attire.HOLLOW_GUARD));
         double k = 1.30;
         baker.add(new Solid("helm", List.of(
                 new Placed(HollowGuardSculpture.of("頭"), new Vec3(0, 0, 1.1), Vec3.ZERO, 1),
@@ -228,14 +268,7 @@ final class AttirePack {
     // ------------------------------------------------------------------ 覇権の狂王
 
     private static AttireBaker king() {
-        AttireBaker baker = new AttireBaker(Attire.MAD_KING.id(), (finish, color) -> switch (finish) {
-            case OBSIDIAN, CUIRASS, STEEL -> gold(color) ? new Tone(DYE, 1) : new Tone(PLATE, 0.62);
-            case BRONZE -> new Tone(PLATE, 1);
-            case SHROUD, TATTER -> gold(color) ? new Tone(PLATE, 1) : new Tone(DYE, 0.8);
-            case AURUM, AMETHYST -> new Tone(DYE, 1);
-            case FRAME -> new Tone(OWN, 1);
-            default -> NONE;
-        });
+        AttireBaker baker = new AttireBaker(Attire.MAD_KING.id(), palette(Attire.MAD_KING));
         baker.add(new Solid("helm", List.of(plain(MadKingSculpture.of("王冠"))),
                 new Vec3(0, -3.6, 0), 1.24, true, 5));
         double k = 0.72;
@@ -269,17 +302,7 @@ final class AttirePack {
     // ------------------------------------------------------------------ 不帰の巡礼者
 
     private static AttireBaker pilgrim() {
-        AttireBaker baker = new AttireBaker(Attire.PILGRIM.id(), (finish, color) -> switch (finish) {
-            case ROBE, SILK -> gold(color) ? new Tone(DYE, 1) : new Tone(PLATE, 0.52);
-            case BROCADE -> color[0] > 60 && color[0] > color[2] * 1.25
-                    ? new Tone(DYE, 0.95) : new Tone(PLATE, 0.45);
-            case WICKER -> gold(color) ? new Tone(DYE, 1) : new Tone(PLATE, 0.60);
-            case JADE, GEM -> new Tone(DYE, 0.9);
-            case GILT, BRASS -> new Tone(PLATE, 1);
-            case LEATHER -> new Tone(PLATE, 0.55);
-            case STAVE -> new Tone(OWN, 1);
-            default -> NONE;
-        });
+        AttireBaker baker = new AttireBaker(Attire.PILGRIM.id(), palette(Attire.PILGRIM));
         baker.add(new Solid("helm", List.of(plain(PilgrimSculpture.of("編笠"))),
                 new Vec3(0, -0.9, 0), 1.45, true, 4));
         List<Placed> staff = new ArrayList<>(List.of(plain(PilgrimSculpture.of("鈴杖"))));
@@ -329,19 +352,7 @@ final class AttirePack {
     // ------------------------------------------------------------------ 綻びの織女
 
     private static AttireBaker weaver() {
-        AttireBaker baker = new AttireBaker(Attire.WEAVER.id(), (finish, color) -> switch (finish) {
-            case COURT -> new Tone(PLATE, 0.50);
-            case CHITIN -> new Tone(PLATE, 0.52);
-            case LACQUER -> new Tone(PLATE, 0.50);
-            case THREAD -> new Tone(PLATE, 1);
-            case CRIMSON, PETAL, RUBY -> new Tone(DYE, 0.92);
-            case VIOLET -> new Tone(DYE, 0.6);
-            case GAUZE -> new Tone(DYE, 1);
-            case PEARL -> new Tone(OWN, 1);
-            // 肌のところは、体に沿う下地で覆う（着ている人の服や肌を透かさない）
-            case FLESH -> new Tone(PLATE, 0.40);
-            default -> NONE;
-        });
+        AttireBaker baker = new AttireBaker(Attire.WEAVER.id(), palette(Attire.WEAVER));
         baker.add(new Solid("helm", List.of(new Placed(WeaverSculpture.of("頭"), Vec3.ZERO,
                 Vec3.ZERO, 1, face -> switch (face.finish()) {
                     case CHITIN, CRIMSON, LACQUER, THREAD, VIOLET, RUBY, PETAL, PEARL ->
@@ -409,6 +420,12 @@ final class AttirePack {
                         "{ \"layers\": {\n  \"humanoid\": [" + own + ", " + dye + "],\n  \"humanoid_leggings\": ["
                                 + own + ", " + dye + "]\n} }\n");
             }
+            if (plate.makes(Attire.Piece.BODY)) {
+                String asset = attire.asset(plate, Attire.Piece.BODY);
+                text(base.resolve("equipment/" + asset + ".json"), "{ \"layers\": {\n  \"horse_body\": [{ \"texture\": \"raid:"
+                        + asset + "\" }, { \"texture\": \"raid:" + attire.id() + "_horse_dye\", \"dyeable\": { \"color_when_undyed\": "
+                        + (0xFF000000 | Attire.PLAIN) + " } }]\n} }\n");
+            }
             for (Attire.Piece piece : Attire.Piece.values()) {
                 if (plate.makes(piece)) {
                     text(base.resolve("items/" + attire.itemModel(plate, piece) + ".json"),
@@ -418,22 +435,28 @@ final class AttirePack {
         }
         for (Attire.Ornament ornament : attire.ornaments()) {
             text(base.resolve("items/" + attire.ornamentModel(ornament) + ".json"),
-                    "{ \"model\": " + solid(attire, ornament.model()) + " }\n");
+                    "{ \"model\": " + solid(attire.id(), ornament.model()) + " }\n");
         }
+        text(base.resolve("items/attire/" + attire.id() + "_horse/plates.json"),
+                "{ \"model\": " + solid(attire.id() + "_horse", "plates") + " }\n");
         text(base.resolve("items/" + attire.templateModel() + ".json"), "{ \"model\": "
-                + marked("{ \"type\": \"minecraft:model\", \"model\": \"minecraft:item/silence_armor_trim_smithing_template\" }",
+                + marked("{ \"type\": \"minecraft:model\", \"model\": \"raid:attire/template\" }",
                 attire, "{ \"type\": \"minecraft:constant\", \"value\": " + 0xFFD25A + " }") + " }\n");
         text(base.resolve("models/attire/" + attire.id() + "/mark.json"),
                 "{ \"parent\": \"minecraft:item/generated\", \"textures\": { \"layer0\": \"raid:item/attire/"
                         + attire.id() + "_mark\" } }\n");
+        text(base.resolve("models/attire/horse_armor.json"),
+                "{ \"parent\": \"minecraft:item/generated\", \"textures\": { \"layer0\": \"raid:item/attire/horse_armor\" } }\n");
+        text(base.resolve("models/attire/template.json"),
+                "{ \"parent\": \"minecraft:item/generated\", \"textures\": { \"layer0\": \"raid:item/attire/template\" } }\n");
         mark(base.resolve("textures/item/attire/" + attire.id() + "_mark.png"), MARKS.get(attire));
     }
 
     private static final String DYED = "{ \"type\": \"minecraft:dye\", \"default\": " + Attire.PLAIN + " }";
 
     /** 立体。色の番号は 0 が染料、1 が素材である。 */
-    private static String solid(Attire attire, String model) {
-        return "{ \"type\": \"minecraft:model\", \"model\": \"raid:attire/" + attire.id() + "/" + model
+    private static String solid(String id, String model) {
+        return "{ \"type\": \"minecraft:model\", \"model\": \"raid:attire/" + id + "/" + model
                 + "\", \"tints\": [" + DYED
                 + ", { \"type\": \"minecraft:custom_model_data\", \"index\": 0, \"default\": 16777215 }] }";
     }
@@ -443,9 +466,13 @@ final class AttirePack {
                 ? ", \"tints\": [{ \"type\": \"minecraft:constant\", \"value\": " + plate.tint() + " }]" : "";
         String icon = marked("{ \"type\": \"minecraft:model\", \"model\": \"minecraft:item/" + plate.prefix()
                 + "_" + piece.suffix() + "\"" + tint + " }", attire, DYED);
+        if (piece == Attire.Piece.BODY) {
+            // 馬鎧の絵は、渡された1枚をそのまま使う（素材にも個体にもよらない）
+            return "{ \"type\": \"minecraft:model\", \"model\": \"raid:attire/horse_armor\" }";
+        }
         return piece != Attire.Piece.HEAD ? icon
                 : "{ \"type\": \"minecraft:select\", \"property\": \"minecraft:display_context\", \"cases\": [\n"
-                + "  { \"when\": \"head\", \"model\": " + solid(attire, "helm") + " }],\n  \"fallback\": " + icon + " }";
+                + "  { \"when\": \"head\", \"model\": " + solid(attire.id(), "helm") + " }],\n  \"fallback\": " + icon + " }";
     }
 
     /** バニラの品の絵に、個体の印を重ねる。 */

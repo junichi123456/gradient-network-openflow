@@ -1,0 +1,3 @@
+{ "layers": {
+  "horse_body": [{ "texture": "raid:hollow_guard_horse_diamond" }, { "texture": "raid:hollow_guard_horse_dye", "dyeable": { "color_when_undyed": -393218 } }]
+} }

@@ -602,6 +602,8 @@ Expand-Archive -Path raidboss.zip -DestinationPath E:\raid-test-server -Force
 | `/raid attire wear weaver netherite red` | 仕立て済みの一式を着る。着ていた防具は持ち物へ戻る |
 | `/raid attire stand hollow iron purple` | 仕立て済みの一式を着た防具立てを置く |
 | `/raid attire template king 4` | 鍛治型を受け取る（個数を省くと4つ） |
+| `/raid attire horse king` | 狂王が**落とす馬鎧**を着た、乗れる馬を出す |
+| `/raid attire horse weaver iron red` | 鉄の馬鎧を赤い染料で仕立てた姿の馬を出す |
 | `/raid attire off` | 防具を外して持ち物へ戻す |
 
 個体は `knight` / `hollow` / `king` / `pilgrim` / `weaver`、素材は `leather` `copper` `chainmail` `iron` `golden` `diamond` `netherite`、染料は `red` など16色。
@@ -612,6 +614,8 @@ Expand-Archive -Path raidboss.zip -DestinationPath E:\raid-test-server -Force
 2. 鍛治型に鉱石を合わせても何もできない
 3. F5 で三人称にし、歩く・しゃがむ・振り向く動きに背の飾りがついてくる
 4. 外装を着たまま `/raid warp` で会場へ移れる
+5. 馬鎧も「鍛治型・馬鎧・染料」の順で仕立てられ、馬に着せると顔・首・胸・脇・尻の鎧が付く
+6. その馬に乗って走る・曲がる・跳ぶ動きに、鎧と飾りがずれずについてくる。降りたあとも、餌やりと繁殖ができる
 
 
 ---
