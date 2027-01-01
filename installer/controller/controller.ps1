@@ -238,11 +238,13 @@ function Read-Answer([string]$usual) {
     return $usual
 }
 
+# 数字だけのものは、Windows が IP アドレスと読んでしまう。6桁の番号の入れ間違いなので断る
 function Test-Place([string]$name) {
-    if (-not $name) { return $false }
+    if (-not $name -or $name -match '^[0-9]+$') { return $false }
     try { return (@([System.Net.Dns]::GetHostAddresses($name)).Count -gt 0) } catch { return $false }
 }
 
+if ($saved[0] -match '^[0-9]{6}$' -and -not $saved[1]) { $saved[1] = $saved[0] }
 $usual = if (Test-Place $saved[0]) { $saved[0] } else { "127.0.0.1" }
 while (-not (Test-Place $Server)) {
     if ($Server) { Write-Host "  見つかりません: $Server" -ForegroundColor Yellow }
@@ -254,6 +256,12 @@ while (-not (Test-Place $Server)) {
         Write-Host "  前回と同じ（$usual）なら、何も打たずに Enter を押してください。"
     }
     $Server = Read-Answer $usual
+    # ここへ6桁の番号を入れた人は、場所はこのままでよい
+    if ($Server -match '^[0-9]{6}$') {
+        $Code = $Server
+        $Server = $usual
+        Write-Host "  6桁の番号として受け取りました: $Code" -ForegroundColor Green
+    }
 }
 while ($Code -notmatch '^[0-9]{6}$') {
     Write-Host ""
