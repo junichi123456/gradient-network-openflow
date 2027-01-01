@@ -94,6 +94,69 @@ final class WeaverPose {
         java.util.Arrays.fill(tips, Vec3.ZERO);
     }
 
+    /** 2つの姿勢のあいだ。{@code t} が 0 なら a、1 なら b。 */
+    static WeaverPose mix(WeaverPose a, WeaverPose b, double t) {
+        WeaverPose pose = new WeaverPose();
+        pose.rise = mix(a.rise, b.rise, t);
+        pose.sway = mix(a.sway, b.sway, t);
+        pose.lean = mix(a.lean, b.lean, t);
+        pose.twist = mix(a.twist, b.twist, t);
+        pose.roll = mix(a.roll, b.roll, t);
+        pose.nod = mix(a.nod, b.nod, t);
+        pose.glance = mix(a.glance, b.glance, t);
+        pose.tilt = mix(a.tilt, b.tilt, t);
+        pose.gown = mix(a.gown, b.gown, t);
+        pose.right = a.right.lerp(b.right, t);
+        pose.left = a.left.lerp(b.left, t);
+        for (int i = 0; i < LIMBS.length; i++) {
+            pose.tips[i] = a.tips[i].lerp(b.tips[i], t);
+        }
+        for (int i = 0; i < 3; i++) {
+            pose.wave[i] = mix(a.wave[i], b.wave[i], t);
+            pose.veer[i] = mix(a.veer[i], b.veer[i], t);
+        }
+        for (int i = 0; i < 2; i++) {
+            pose.swing[i] = mix(a.swing[i], b.swing[i], t);
+            pose.drift[i] = mix(a.drift[i], b.drift[i], t);
+            pose.knee[i] = mix(a.knee[i], b.knee[i], t);
+        }
+        return pose;
+    }
+
+    private static double mix(double a, double b, double t) {
+        return a + (b - a) * t;
+    }
+
+    /** 左右を入れ替えた姿勢。 */
+    WeaverPose mirrored() {
+        WeaverPose pose = mix(this, this, 0);
+        pose.sway = -sway;
+        pose.twist = -twist;
+        pose.roll = -roll;
+        pose.glance = -glance;
+        pose.tilt = -tilt;
+        pose.right = flip(left);
+        pose.left = flip(right);
+        for (int i = 0; i < LIMBS.length; i++) {
+            pose.tips[i] = flip(tips[i ^ 1]);
+        }
+        for (int i = 0; i < 3; i++) {
+            int other = i < 2 ? 1 - i : i;
+            pose.wave[i] = wave[other];
+            pose.veer[i] = -veer[other];
+        }
+        for (int i = 0; i < 2; i++) {
+            pose.swing[i] = swing[1 - i];
+            pose.drift[i] = -drift[1 - i];
+            pose.knee[i] = knee[1 - i];
+        }
+        return pose;
+    }
+
+    private static Vec3 flip(Vec3 v) {
+        return v(-v.x(), v.y(), v.z());
+    }
+
     // ------------------------------------------------------------ 解く
 
     static final String[] GOLDS = {"金衣右", "金衣左", "金衣内"};

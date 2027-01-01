@@ -35,6 +35,27 @@ final class Sounds {
     }
 
     private static final Map<String, Vanilla> SUBSTITUTE = Map.ofEntries(
+            // 後から加わった4人の音
+            Map.entry("soul", new Vanilla("particle.soul_escape", 1, 1.2f)),
+            Map.entry("bier", new Vanilla("entity.vex.charge", .6f, .7f)),
+            Map.entry("bell", new Vanilla("block.bell.use", .8f, 1.2f)),
+            Map.entry("bellpull", new Vanilla("block.bell.use", .8f, .9f)),
+            Map.entry("bellpush", new Vanilla("block.bell.use", .8f, 1.5f)),
+            Map.entry("bellbig", new Vanilla("block.bell.resonate", 1, .7f)),
+            Map.entry("knock", new Vanilla("block.wood.hit", 1, .7f)),
+            Map.entry("circle", new Vanilla("block.enchantment_table.use", .7f, .8f)),
+            Map.entry("decree", new Vanilla("block.respawn_anchor.charge", .7f, .7f)),
+            Map.entry("hoof", new Vanilla("entity.horse.gallop", .9f, .9f)),
+            Map.entry("stone", new Vanilla("block.deepslate_bricks.place", 1, .6f)),
+            Map.entry("spear", new Vanilla("item.trident.riptide_1", .6f, 1.2f)),
+            Map.entry("sent", new Vanilla("entity.illusioner.cast_spell", .6f, 1.2f)),
+            Map.entry("silk", new Vanilla("block.cobweb.place", 1, 1.4f)),
+            Map.entry("silkbind", new Vanilla("block.cobweb.break", 1, .8f)),
+            Map.entry("starlit", new Vanilla("block.amethyst_block.resonate", 1, 1.6f)),
+            Map.entry("moonlit", new Vanilla("block.beacon.activate", .6f, .9f)),
+            Map.entry("starrun", new Vanilla("block.amethyst_cluster.hit", 1, 1.7f)),
+            Map.entry("moonrun", new Vanilla("block.amethyst_cluster.hit", 1, .7f)),
+            Map.entry("leg", new Vanilla("entity.spider.step", 1, .7f)),
             Map.entry("swing0", new Vanilla("entity.player.attack.sweep", .5f, 1.5f)),
             Map.entry("swing1", new Vanilla("entity.player.attack.sweep", .8f, .9f)),
             Map.entry("block0", new Vanilla("item.shield.block", .8f, 1.1f)),

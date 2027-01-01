@@ -56,7 +56,9 @@ final class Bout {
     private static final int[] TINT = {0x9fe0ff, VIOLET, 0x3fe0b0, 0xa55cff, 0xb48cff, 0xff4458};
 
     /** 武器の跡を描き始める位置（根元からの割合）。 */
-    private static final double[] TRAIL_FROM = {.45, .3};
+    private static final double[] TRAIL_FROM = {.45, .3, .7, .7, .55, 1};
+    /** 名札の高さ。角や光輪にかからない高さにする。 */
+    private static final float[] TAG = {2.75f, 2.75f, 2.75f, 3.5f, 3.55f, 3.25f};
     private static final int TRAIL_PARTS = 3;
 
     final Mode mode;
@@ -70,6 +72,7 @@ final class Bout {
     private final TextDisplay[] tags = new TextDisplay[2];
     private final Framing framing = new Framing();
     private final Sparks sparks;
+    private final Legion legion;
     private final Location origin;
     private final Map<Proj, ItemDisplay> shots = new IdentityHashMap<>();
     private final List<ItemDisplay> spare = new ArrayList<>();
@@ -99,6 +102,22 @@ final class Bout {
         this.cpu = mode == Mode.CPU ? new Cpu(one.settings.level) : null;
         this.practice = mode == Mode.PRACTICE ? new Practice(one.settings.level) : null;
         this.sparks = new Sparks(origin);
+        this.legion = new Legion(origin, duel, sparks, new Legion.Stagehand() {
+            @Override
+            public void sound(String name, double x) {
+                Bout.this.sound(name, x);
+            }
+
+            @Override
+            public void dust(double x, double y, int count) {
+                Bout.this.dust(x, y, count);
+            }
+
+            @Override
+            public void shake(double power) {
+                shake = Math.max(shake, power);
+            }
+        });
         phase = mode == Mode.PRACTICE ? Phase.PLAY : Phase.INTRO;
         if (practice != null) {
             practice.reset(duel);
@@ -152,6 +171,7 @@ final class Bout {
         if (practice != null) {
             practice.reset(duel);
             sparks.clear();
+            legion.clear();
             seat.sound("ok");
         }
     }
@@ -261,6 +281,9 @@ final class Bout {
             bodies[k].step(duel.f[k]);
             trail(k);
         }
+        if (phase != Phase.RESULT) {
+            legion.step();
+        }
         sparks.step(1);
     }
 
@@ -280,7 +303,9 @@ final class Bout {
         bannerLeft = 0;
         slow = 0;
         duel.proj.clear();
+        duel.silk.clear();
         sparks.clear();
+        legion.clear();
         Fighter winner = duel.winner;
         for (int i = 0; i < 2; i++) {
             Fighter f = duel.f[i];
@@ -322,6 +347,9 @@ final class Bout {
         Fighter f = e.f;
         double x = e.x;
         double y = e.y;
+        if (legion.happen(e)) {
+            return;
+        }
         switch (e.t) {
             case "swing" -> {
                 String id = e.m.id;
@@ -493,10 +521,11 @@ final class Bout {
             boolean gone = f.state == State.DEAD || phase == Phase.RESULT;
             TextDisplay tag = tags[k];
             jp.mcserver.plugin.Glide.to(tag, new Transformation(
-                    new Vector3f((float) f.x, (float) f.y + 2.75f, 0), new Quaternionf(),
+                    new Vector3f((float) f.x, (float) f.y + TAG[f.chr], 0), new Quaternionf(),
                     new Vector3f(gone ? 0 : 1.1f), new Quaternionf()), 1);
         }
         shots();
+        legion.draw();
         sparks.draw();
     }
 
@@ -521,6 +550,13 @@ final class Bout {
             var entry = it.next();
             Proj p = entry.getKey();
             if (!duel.proj.contains(p)) {
+                if (Legion.owns(p)) {
+                    it.remove();
+                    if (phase == Phase.PLAY) {
+                        legion.gone(p);
+                    }
+                    continue;
+                }
                 ItemDisplay e = entry.getValue();
                 it.remove();
                 e.setInterpolationDuration(0);
@@ -532,6 +568,10 @@ final class Bout {
             }
         }
         for (Proj p : duel.proj) {
+            if (Legion.owns(p)) {
+                shots.putIfAbsent(p, null); // 消えた瞬間を知るために覚えておくだけ
+                continue;
+            }
             Body body = bodies[p.o.idx];
             boolean fresh = !shots.containsKey(p);
             ItemDisplay e = shots.computeIfAbsent(p, q -> {
@@ -659,11 +699,12 @@ final class Bout {
             bodies[k].remove();
             tags[k].remove();
         }
-        shots.values().forEach(Entity::remove);
+        shots.values().stream().filter(java.util.Objects::nonNull).forEach(Entity::remove);
         shots.clear();
         spare.forEach(Entity::remove);
         spare.clear();
         sparks.remove();
+        legion.remove();
     }
 
 }

@@ -183,7 +183,7 @@ public final class WeaverDefinition {
         return Math.sin(turn - late) + Math.sin(late);
     }
 
-    private static WeaverPose standing(int tick) {
+    static WeaverPose standing(int tick) {
         double turn = 2 * Math.PI * tick / IDLE_TICKS;
         double breath = Math.sin(turn);
         WeaverPose pose = new WeaverPose();
@@ -220,7 +220,7 @@ public final class WeaverDefinition {
         return PilgrimPose.record(rig(), "移動", WALK_TICKS, true, tick -> walking(tick, speed(form)).solve());
     }
 
-    private static WeaverPose walking(int tick, double speed) {
+    static WeaverPose walking(int tick, double speed) {
         double turn = 2 * Math.PI * tick / WALK_TICKS;
         WeaverPose pose = standing(0);
         pose.rise = 3.2 + 0.35 * Math.sin(2 * turn);
@@ -389,20 +389,22 @@ public final class WeaverDefinition {
 
     /** 弱点の露わになった姿。自分の糸に絡まり、前へうなだれる。 */
     public static Animation bared() {
-        return PilgrimPose.record(rig(), "露わ", BARED_TICKS, true, tick -> {
-            double turn = 2 * Math.PI * tick / BARED_TICKS;
-            WeaverPose pose = standing(0);
-            pose.lean = 21 + 1.2 * Math.sin(turn);
-            pose.nod = 12 + 2.5 * Math.sin(turn - 0.6);
-            pose.glance = -4;
-            pose.tilt = 14;
-            pose.roll = -3;
-            pose.gown = 14;
-            pose.right = v(-7.5, 32 + 0.6 * Math.sin(turn), 9.5);
-            pose.left = v(6.0, 32 + 0.6 * Math.sin(turn + 0.8), 10.5);
-            forelegs(pose, v(-6, -20 + 1.5 * Math.sin(turn), 6));
-            golds(pose, 13 + 2 * Math.sin(turn - 0.5));
-            return pose.solve();
-        });
+        return PilgrimPose.record(rig(), "露わ", BARED_TICKS, true, tick -> baring(tick).solve());
+    }
+
+    static WeaverPose baring(int tick) {
+        double turn = 2 * Math.PI * tick / BARED_TICKS;
+        WeaverPose pose = standing(0);
+        pose.lean = 21 + 1.2 * Math.sin(turn);
+        pose.nod = 12 + 2.5 * Math.sin(turn - 0.6);
+        pose.glance = -4;
+        pose.tilt = 14;
+        pose.roll = -3;
+        pose.gown = 14;
+        pose.right = v(-7.5, 32 + 0.6 * Math.sin(turn), 9.5);
+        pose.left = v(6.0, 32 + 0.6 * Math.sin(turn + 0.8), 10.5);
+        forelegs(pose, v(-6, -20 + 1.5 * Math.sin(turn), 6));
+        golds(pose, 13 + 2 * Math.sin(turn - 0.5));
+        return pose;
     }
 }

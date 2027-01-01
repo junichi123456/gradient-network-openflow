@@ -43,20 +43,10 @@ final class Body {
     private Color glow;
 
     Body(Location origin, int chr) {
-        figure = figure(chr);
+        figure = ArenaFigure.of(chr);
         for (ArenaFigure.Piece piece : figure.pieces()) {
             parts.put(piece.name(), display(origin, piece.model()));
         }
-    }
-
-    /** そのキャラの体の組み立て方。見た目があるのは、いまのところ2人だけである。 */
-    static ArenaFigure figure(int chr) {
-        double length = jp.mcserver.core.arena.FighterType.ALL[chr].len;
-        return switch (chr) {
-            case 0 -> ArenaFigure.lance(length);
-            case 1 -> ArenaFigure.sword(length);
-            default -> throw new IllegalArgumentException("まだ体の無いキャラ: " + chr);
-        };
     }
 
     static ItemDisplay display(Location origin, int model) {
@@ -111,7 +101,7 @@ final class Body {
         } else {
             shown = to;
         }
-        figure.sway((f.x - f.px) * f.face, f.y - f.py, shown[2], time);
+        figure.step(f, shown, time);
     }
 
     /** 武器の線。軌跡を描くのに使う。 */

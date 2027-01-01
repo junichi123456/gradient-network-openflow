@@ -43,6 +43,8 @@ final class PilgrimPose {
     /** 腰の上下と左右、前傾（度）、ひねり（度。正で左へ向く）。 */
     double rise;
     double sway;
+    /** 腰を残したまま、胴だけをずらす量。 */
+    Vec3 torso = Vec3.ZERO;
     double lean = 1;
     double twist;
     /** うつむき（度）と、笠の前後・左右の傾き（度）。 */
@@ -76,7 +78,7 @@ final class PilgrimPose {
     /** 部位ごとの姿勢（世界座標、単位）。 */
     Map<String, Skeleton.Mat4> solve() {
         Map<String, Skeleton.Mat4> parts = new LinkedHashMap<>();
-        Skeleton.Mat4 body = placed(turned(lean, twist, 0), BODY.plus(v(sway, rise, 0)));
+        Skeleton.Mat4 body = placed(turned(lean, twist, 0), BODY.plus(v(sway, rise, 0)).plus(torso));
         parts.put("胴", body);
         Skeleton.Mat4 head = new Skeleton.Mat4(body).mul(placed(turned(nod, -twist * 0.6, 0),
                 NECK.minus(BODY)));
@@ -130,7 +132,7 @@ final class PilgrimPose {
                 v(sign * 0.7, -1, -0.35), front);
     }
 
-    private static Vec3 shoulder(Skeleton.Mat4 body, double sign) {
+    static Vec3 shoulder(Skeleton.Mat4 body, double sign) {
         return point(body, v(sign * SHOULDER.x(), SHOULDER.y(), SHOULDER.z()).minus(BODY));
     }
 

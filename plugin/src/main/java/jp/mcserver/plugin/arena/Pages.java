@@ -14,9 +14,9 @@ final class Pages {
             {"ジャンプ", "攻撃", "必殺技", "ガード", "スマッシュ", "つかみ"};
     private static final String[] BUTTONS = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "BACK",
             "START", "L3", "R3"};
-    /** 見た目のあるキャラ。 */
-    private static final int PLAYABLE = 2;
-    private static final String[] JAPANESE = {"白槍の騎士", "幻影剣の騎士"};
+    private static final int PLAYABLE = FighterType.ALL.length;
+    private static final String[] JAPANESE = {"白槍の騎士", "幻影剣の騎士", "不帰の巡礼者", "覇権の狂王",
+            "反骨裂きの騎士", "綻びの織女"};
 
     private Pages() {
     }

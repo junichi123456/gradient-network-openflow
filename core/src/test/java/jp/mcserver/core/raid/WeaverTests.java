@@ -480,4 +480,14 @@ public final class WeaverTests {
         check.accept("織女のドロップは「綻び」の名で渡される", RaidDrop.title(WeaverDefinition.ID).equals("綻び")
                 && RaidDrop.bossName(WeaverDefinition.ID).equals("綻びの織女"));
     }
+
+    /** 闘技場の体で、蜘蛛の脚1本の先の高さ。 */
+    public static double legEnd(ArenaFigure.Placed at) {
+        for (WeaverPose.Limb limb : WeaverPose.LIMBS) {
+            if (at.part().equals(limb.name() + "先")) {
+                return at.at().y() - at.y().y() * limb.lower() / 16 * 0.62;
+            }
+        }
+        throw new IllegalArgumentException(at.part());
+    }
 }

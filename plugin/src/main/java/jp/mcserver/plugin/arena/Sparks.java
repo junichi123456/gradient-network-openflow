@@ -17,7 +17,7 @@ import org.joml.Matrix4f;
  */
 final class Sparks {
 
-    private static final int LIMIT = 96;
+    private static final int LIMIT = 128;
 
     /** 空白1文字の背景を、原点から 1×1 の四角形へ合わせる。 */
     private static final Matrix4f UNIT = new Matrix4f().translate(.4f, 0, 0).scale(8, 4, 1);
@@ -40,6 +40,7 @@ final class Sparks {
         int color;
         double alpha;
         boolean live;
+        boolean ring;
     }
 
     private final Location origin;
@@ -93,6 +94,7 @@ final class Sparks {
         q.color = color;
         q.alpha = alpha;
         q.live = true;
+        q.ring = false;
         return q;
     }
 
@@ -144,17 +146,35 @@ final class Sparks {
 
     /** 広がる輪。 */
     void ring(double x, double y, int color, double radius, int life) {
+        ring(x, y, color, radius, life, 1, 1.045);
+    }
+
+    /** 床に広がる輪。横から見た輪なので、縦につぶす。 */
+    void floor(double x, double y, int color, double radius, int life) {
+        ring(x, y, color, radius, life, .1, 1.045);
+    }
+
+    /** 外から集まってくる輪。 */
+    void gather(double x, double y, int color, double radius, int life) {
+        ring(x, y, color, radius * .1, life, 1, .91);
+    }
+
+    private void ring(double x, double y, int color, double radius, int life, double flat,
+                      double grow) {
         int sides = 12;
-        double grow = 1.045;
         double start = radius / Math.pow(grow, life);
         for (int n = 0; n < sides; n++) {
             double a = Math.PI * 2 * n / sides;
             double side = 2 * start * Math.tan(Math.PI / sides);
-            Quad q = add(x, y, .45, -Math.sin(a) * side, Math.cos(a) * side,
-                    Math.cos(a) * .12, Math.sin(a) * .12, color, .8, life, grow, 1);
+            double ux = -Math.sin(a) * side;
+            double uy = Math.cos(a) * side * flat;
+            double length = Math.hypot(ux, uy);
+            Quad q = add(x, y, .45, ux, uy, uy / length * .12 * Math.sqrt(flat),
+                    -ux / length * .12 * Math.sqrt(flat), color, .8, life, grow, 1);
             // 中心からの隔たりも一緒に広げる
+            q.ring = true;
             q.dx = Math.cos(a) * start;
-            q.dy = Math.sin(a) * start;
+            q.dy = Math.sin(a) * start * flat;
         }
     }
 
@@ -191,9 +211,8 @@ final class Sparks {
             }
             double grow = Math.pow(q.grow, q.age);
             double thin = Math.pow(q.thin, q.age);
-            boolean ring = q.grow > 1;
-            double x = q.x + (ring ? q.dx * grow : q.dx * q.age);
-            double y = q.y + (ring ? q.dy * grow : q.dy * q.age);
+            double x = q.x + (q.ring ? q.dx * grow : q.dx * q.age);
+            double y = q.y + (q.ring ? q.dy * grow : q.dy * q.age);
             double ux = q.ux * grow;
             double uy = q.uy * grow;
             double vx = q.vx * thin;

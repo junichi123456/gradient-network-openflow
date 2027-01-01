@@ -700,7 +700,7 @@ public final class Duel {
             SILK_MAX = 6,
             STAR_GLOW = 14,
             MOON_GLOW = 22,
-            Bind = 34,
+            BIND_TIME = 34,
             BIND_SAFE = 40,
             STAR_MAX = 3,
             DAY_GLOW = 10,
@@ -894,8 +894,8 @@ public final class Duel {
         v.start("loose");
         v.inv = 14;
         if (a.state != State.DEAD && a.state != State.RESPAWN) {
-            a.hitlag = a.bound = Bind;
-            a.safeT = Bind + BIND_SAFE;
+            a.hitlag = a.bound = BIND_TIME;
+            a.safeT = BIND_TIME + BIND_SAFE;
         }
         ev.add(new Ev().t("silk").kind("bind").f(v).a(a).x(v.x).y(v.y + 1.2));
         return true;
