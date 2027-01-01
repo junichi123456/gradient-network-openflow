@@ -26,7 +26,49 @@ public abstract class ArenaFigure {
     public record Placed(String part, Vec3 at, Vec3 x, Vec3 y, Vec3 z, Vec3 scale) {
     }
 
-    /** 表示に使う部品。model はリソースパックの番号。 */
+    /** 面を減らしたモデルの番号。レイドと同じモデルの番号に足す。 */
+    private static final int AFAR = 10_000;
+
+    /** 巡礼者の技で歩く亡者。 */
+    public static final List<Procession.Shade> SHADES = List.of(Procession.Shade.PLAIN,
+            Procession.Shade.HOODED, Procession.Shade.CRACKED, Procession.Shade.SMALL);
+
+    /** 技で出る物のうち、面を減らしたモデルがある物。 */
+    static final List<Integer> PROPS = props();
+
+    private static List<Integer> props() {
+        List<Integer> props = new ArrayList<>(List.of(MadKingDefinition.THRONE_MODEL,
+                MadKingDefinition.ARCHER_MODEL, MadKingDefinition.ARROW_MODEL,
+                WeaverDefinition.STAR_MODEL, WeaverDefinition.MOON_MODEL, WeaverDefinition.COCOON_MODEL));
+        props.addAll(MadKingDefinition.RIDER_FRAMES);
+        for (Procession.Shade shade : SHADES) {
+            props.add(shade.model());
+        }
+        return List.copyOf(props);
+    }
+
+    /** 面を減らしたモデルがある番号。はじめて使うときに集める。 */
+    private static final class Light {
+        static final java.util.Set<Integer> MODELS = new java.util.HashSet<>(PROPS);
+
+        static {
+            for (int chr = 0; chr < FighterType.ALL.length; chr++) {
+                of(chr).pieces().forEach(piece -> MODELS.add(piece.model()));
+            }
+        }
+    }
+
+    /**
+     * 闘技場で使うモデルの番号。カメラはいつも遠く、体も小さいので、レイドと同じ面の数は要らない。
+     * クライアントは面を毎フレーム1枚ずつ積み直すため、面の数がそのまま重さになる。
+     *
+     * @return 面を減らしたモデルの番号。無い物は、渡した番号のまま
+     */
+    public static int light(int model) {
+        return Light.MODELS.contains(model) ? model + AFAR : model;
+    }
+
+    /** 表示に使う部品。model はレイドのモデルの番号。 */
     public record Piece(String name, int model) {
     }
 

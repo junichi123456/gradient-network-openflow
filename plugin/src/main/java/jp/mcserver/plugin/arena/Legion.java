@@ -13,6 +13,7 @@ import jp.mcserver.core.arena.Pt;
 import jp.mcserver.core.arena.Silk;
 import jp.mcserver.core.arena.Stage;
 import jp.mcserver.core.arena.State;
+import jp.mcserver.core.raid.ArenaFigure;
 import jp.mcserver.core.raid.MadKingDefinition;
 import jp.mcserver.core.raid.Procession;
 import jp.mcserver.core.raid.Vec3;
@@ -49,9 +50,8 @@ final class Legion {
     private static final double SPEAR = 6;
     private static final double BELL = 7;
     private static final int BELL_MODEL = 5018;
-    private static final int[] SHADES = {Procession.Shade.PLAIN.model(),
-            Procession.Shade.HOODED.model(), Procession.Shade.CRACKED.model(),
-            Procession.Shade.SMALL.model()};
+    private static final int[] SHADES = ArenaFigure.SHADES.stream()
+            .mapToInt(Procession.Shade::model).toArray();
 
     /** 対戦の側に頼むこと。 */
     interface Stagehand {

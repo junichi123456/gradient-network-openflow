@@ -216,16 +216,139 @@ final class Sculpture {
         return this;
     }
 
+    private static final ThreadLocal<Double> CELL = ThreadLocal.withInitial(() -> 0.0);
+
     /** 粗く作るときの、マスの大きさの目安（単位）。0 なら書いたとおりに作る。 */
-    private double coarse;
+    private final double coarse = CELL.get();
+
+    {
+        lean = coarse > 0;
+    }
 
     /**
      * 遠くからしか見ない体を、面を減らして作る。形の書き方は変えずに、格子と管の節を
-     * {@code cell} ほどの間隔まで間引き、それより小さい飾りを省く。
+     * {@code cell} ほどの間隔まで間引き、落とした稜線を角に戻し、それより小さい飾りを省く。
      */
-    Sculpture coarse(double cell) {
-        coarse = cell;
-        return lean();
+    static Sculpture afar(double cell, java.util.function.Supplier<Sculpture> shape) {
+        double before = CELL.get();
+        CELL.set(cell);
+        try {
+            return shape.get();
+        } finally {
+            CELL.set(before);
+        }
+    }
+
+    /** 近い点どうしを、その真ん中の1点にまとめる。 */
+    private static List<double[]> weld(List<double[]> points, double reach) {
+        List<List<double[]>> groups = new ArrayList<>();
+        for (double[] p : points) {
+            List<double[]> home = null;
+            for (List<double[]> group : groups) {
+                if (group.stream().allMatch(q -> distance(p, q) < reach)) {
+                    home = group;
+                    break;
+                }
+            }
+            if (home == null) {
+                home = new ArrayList<>();
+                groups.add(home);
+            }
+            home.add(p);
+        }
+        List<double[]> welded = new ArrayList<>();
+        for (List<double[]> group : groups) {
+            double[] middle = new double[3];
+            for (double[] p : group) {
+                for (int i = 0; i < 3; i++) {
+                    middle[i] += p[i] / group.size();
+                }
+            }
+            welded.add(middle);
+        }
+        return welded;
+    }
+
+    /** 面の頂点を、重なりを除いて集める。 */
+    private static List<double[]> corners(List<Face> faces) {
+        List<double[]> all = new ArrayList<>();
+        for (Face face : faces) {
+            for (double[] q : face.corners()) {
+                if (all.stream().noneMatch(p -> distance(p, q) < 1e-4)) {
+                    all.add(q);
+                }
+            }
+        }
+        return all;
+    }
+
+    /** 小さい面から順に、外しても形がほとんど膨らまないものを外し、隣の面を延ばして塞ぐ。落とした稜線は角に戻る。 */
+    private List<Face> blunt(Finish finish, List<Face> faces) {
+        List<Face> planes = new ArrayList<>(faces);
+        List<Face> order = new ArrayList<>(faces);
+        order.sort(java.util.Comparator.comparingDouble(Sculpture::area));
+        List<Face> best = faces;
+        for (Face small : order) {
+            if (planes.size() <= 4) {
+                break;
+            }
+            List<Face> rest = new ArrayList<>(planes);
+            rest.remove(small);
+            List<double[]> points = meet(rest);
+            if (points.size() < 4 || points.stream().anyMatch(q -> faces.stream()
+                    .anyMatch(f -> dot(f.normal(), q) - f.offset() > 0.15 * coarse))) {
+                continue;
+            }
+            List<Face> next = hullFaces(finish, points);
+            // 塞がらずに開いた形は、元に無い面が現れるので分かる
+            if (next.size() >= 4 && next.size() < best.size() && next.stream().allMatch(f -> rest.stream()
+                    .anyMatch(r -> dot(r.normal(), f.normal()) > 1 - 1e-5
+                            && Math.abs(r.offset() - f.offset()) < 4e-3))) {
+                planes = rest;
+                best = next;
+            }
+        }
+        return best;
+    }
+
+    private static double area(Face face) {
+        double[] sum = new double[3];
+        List<double[]> c = face.corners();
+        for (int i = 1; i + 1 < c.size(); i++) {
+            double[] part = cross(subtract(c.get(i), c.get(0)), subtract(c.get(i + 1), c.get(0)));
+            for (int k = 0; k < 3; k++) {
+                sum[k] += part[k];
+            }
+        }
+        return Math.sqrt(dot(sum, sum)) / 2;
+    }
+
+    /** 3枚の面が交わる点のうち、どの面の外にも出ないもの。 */
+    private static List<double[]> meet(List<Face> planes) {
+        List<double[]> points = new ArrayList<>();
+        for (int i = 0; i < planes.size(); i++) {
+            for (int j = i + 1; j < planes.size(); j++) {
+                double[] line = cross(planes.get(i).normal(), planes.get(j).normal());
+                for (int k = j + 1; k < planes.size(); k++) {
+                    Face a = planes.get(i);
+                    Face b = planes.get(j);
+                    Face c = planes.get(k);
+                    double det = dot(line, c.normal());
+                    if (Math.abs(det) < 1e-4) {
+                        continue;
+                    }
+                    double[] bc = scale(cross(b.normal(), c.normal()), a.offset() / det);
+                    double[] ca = scale(cross(c.normal(), a.normal()), b.offset() / det);
+                    double[] ab = scale(line, c.offset() / det);
+                    double[] q = p(bc[0] + ca[0] + ab[0], bc[1] + ca[1] + ab[1], bc[2] + ca[2] + ab[2]);
+                    if (planes.stream().allMatch(f -> dot(f.normal(), q) - f.offset() < 1e-3)
+                            && points.stream().noneMatch(o -> distance(o, q) < 1e-3)) {
+                        points.add(q);
+                    }
+                }
+            }
+        }
+        return points;
     }
 
     /** 間引いて残す番号。端は必ず残す。{@code gap} は隣り合う番号の間隔（いちばん広い所）。 */
@@ -385,6 +508,15 @@ final class Sculpture {
             }
         }
         List<Face> faces = hullFaces(finish, placed);
+        if (coarse > 0 && joints.isEmpty() && normals == null) {
+            List<double[]> welded = weld(placed, 0.35 * coarse);
+            List<Face> fewer = welded.size() < 4 ? List.of() : blunt(finish, hullFaces(finish, welded));
+            faces = blunt(finish, faces);
+            if (fewer.size() >= 4 && fewer.size() < faces.size()) {
+                faces = fewer;
+            }
+            placed = corners(faces);
+        }
         double[] center = new double[3];
         for (double[] p : placed) {
             for (int i = 0; i < 3; i++) {
@@ -705,6 +837,18 @@ final class Sculpture {
     /** @param path 断面の中心。渡すと、管として滑らかな陰影を付ける */
     private Sculpture ribbon(Finish finish, double[][][] sections, double[][] path, boolean closed,
                              boolean floor) {
+        if (coarse > 0) {
+            double[][][] fine = sections;
+            int[] kept = keep(fine.length, closed, i -> {
+                double most = 0;
+                for (int k = 0; k < fine[i].length; k++) {
+                    most = Math.max(most, distance(place(fine[i][k]), place(fine[(i + 1) % fine.length][k])));
+                }
+                return most;
+            });
+            sections = java.util.Arrays.stream(kept).mapToObj(i -> fine[i]).toArray(double[][][]::new);
+            path = path == null ? null : pick(path, kept);
+        }
         int count = closed ? sections.length : sections.length - 1;
         for (int i = 0; i < count; i++) {
             double[][] a = sections[i];
@@ -870,6 +1014,9 @@ final class Sculpture {
     /** 錐台。底と先の半径を決め、間を {@code sides} 角形でつなぐ。先の半径 0 で角錐になる。 */
     Sculpture cone(Finish finish, int sides, double[] base, double baseRadius,
                    double[] tip, double tipRadius) {
+        if (coarse > 0) {
+            sides = Math.min(sides, Math.max(baseRadius, tipRadius) < coarse / 2 ? 4 : 6);
+        }
         double[] axis = normalize(subtract(tip, base));
         double[] side = normalize(cross(axis, Math.abs(axis[1]) > 0.9 ? p(0, 0, 1) : p(0, 1, 0)));
         double[] other = cross(axis, side);

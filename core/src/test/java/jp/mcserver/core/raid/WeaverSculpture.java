@@ -44,15 +44,7 @@ final class WeaverSculpture {
     private static final Map<String, Skeleton.Mat4> STANCE = WeaverDefinition.stance();
 
     static Sculpture of(String part) {
-        return of(part, 0);
-    }
-
-    /** @param cell 粗く作るときのマスの大きさ（単位）。0 なら書いたとおり */
-    static Sculpture of(String part, double cell) {
         return KnightSculpture.build(s -> {
-            if (cell > 0) {
-                s.coarse(cell);
-            }
             if (!part.equals("頭") && !part.endsWith("前腕")) {
                 s.lean();
             }

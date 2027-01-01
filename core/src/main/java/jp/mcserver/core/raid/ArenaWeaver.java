@@ -45,12 +45,6 @@ final class ArenaWeaver extends ArenaFigure {
         super(authored(WeaverDefinition::rig), type);
     }
 
-    /** 体は小さく、カメラは遠いので、面を減らしたモデルを使う。 */
-    @Override
-    public List<Piece> pieces() {
-        return super.pieces().stream().map(p -> new Piece(p.name(), p.model() + WeaverDefinition.AFAR)).toList();
-    }
-
     @Override
     public void reset() {
         super.reset();

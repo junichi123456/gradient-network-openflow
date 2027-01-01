@@ -52,7 +52,7 @@ final class Body {
     static ItemDisplay display(Location origin, int model) {
         ItemStack stack = new ItemStack(Material.PAPER);
         ItemMeta meta = stack.getItemMeta();
-        meta.setCustomModelData(model);
+        meta.setCustomModelData(ArenaFigure.light(model));
         stack.setItemMeta(meta);
         return origin.getWorld().spawn(origin, ItemDisplay.class, e -> {
             e.setItemStack(stack);
@@ -162,7 +162,7 @@ final class Body {
     }
 
     int weaponModel() {
-        return figure.weaponModel();
+        return ArenaFigure.light(figure.weaponModel());
     }
 
     double weaponScale(double length) {
