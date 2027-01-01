@@ -3604,6 +3604,7 @@ public final class CoreTests {
         jp.mcserver.core.raid.PilgrimTests.run(CoreTests::check);
         jp.mcserver.core.raid.WeaverTests.run(CoreTests::check);
         jp.mcserver.core.raid.AttireTests.run(CoreTests::check);
+        jp.mcserver.core.produce.ProduceTests.run(CoreTests::check);
         var guard = jp.mcserver.core.raid.HollowGuardDefinition.boss();
 
         KnightDefinition.useAuthoredModels(true);

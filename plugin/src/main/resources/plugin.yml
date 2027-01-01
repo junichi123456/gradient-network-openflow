@@ -3,7 +3,7 @@ name: RaidPlugin
 version: 1
 main: jp.mcserver.plugin.RaidPlugin
 api-version: '1.26'
-description: レイド個体の検証（§12）と村人の取引テーブル（§3.2）、地下鉄インフラ（rail_infra_spec.md）、世界協議（world_council_spec.md）、競馬専用ワールド（§27、試験実装）
+description: レイド個体の検証（§12）と村人の取引テーブル（§3.2）、地下鉄インフラ（rail_infra_spec.md）、世界協議（world_council_spec.md）、競馬専用ワールド（§27、試験実装）、作物買取所（§14.5）
 commands:
   raid:
     description: レイドの開催（登録・開始）と個体の検証
@@ -21,7 +21,20 @@ commands:
     description: 競馬専用ワールドの競走馬の登録・調教・確認（試験実装、§27.3）
     usage: /horse create <名前> | /horse train <id> slope|woodchip|pool|paired|rest | /horse status <id> | /horse list | /horse spawn <id> | /horse admin resetday <id>
     permission: horse.use
+  produce:
+    description: 世界政府の作物買取所（§14.5）の価格表・売却・運営操作
+    usage: /produce | /produce sell | /produce admin counter|board up|board down|remove|tally|report
+    permission: produce.use
 permissions:
+  produce.use:
+    description: 作物の買取価格の確認（/produce）
+    default: true
+  produce.remote:
+    description: 買取窓口の外から売却画面を開く（/produce sell）
+    default: op
+  produce.admin:
+    description: 作物買取所の運営コマンド（/produce admin 以下すべて）
+    default: op
   raid.test:
     description: レイド個体の検証コマンド
     default: op
