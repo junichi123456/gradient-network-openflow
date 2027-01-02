@@ -150,6 +150,8 @@ abstract class RaidBossBase implements RaidBoss {
     private double orbitStartRadius;
     private boolean interrupted;
     private boolean landedThisMotion;
+    /** 技の時間を止めておく残り（tick）。 */
+    private int hitStop;
     private boolean wasExposed;
     private double chargeTravelled;
     private Vector chargeDirection;
@@ -291,7 +293,13 @@ abstract class RaidBossBase implements RaidBoss {
             return;
         }
         checkPhase();
-        stateTick++;
+        // 手応え。武器が食い込んだ一瞬だけ、技の時間を止める
+        boolean held = state == State.MOTION && hitStop > 0;
+        if (held) {
+            hitStop--;
+        } else {
+            stateTick++;
+        }
         totalTick++;
         parts.tick();
         boolean wasEnraged = rage.enraged();
@@ -314,6 +322,10 @@ abstract class RaidBossBase implements RaidBoss {
         trackTarget();
         tickSpecial();
 
+        if (held && state == State.MOTION) {
+            onTickEnd();
+            return;
+        }
         if (state != State.ENTER && conducts()) {
             conduct();
             onTickEnd();
@@ -477,6 +489,7 @@ abstract class RaidBossBase implements RaidBoss {
         struck.clear();
         interrupted = false;
         landedThisMotion = false;
+        hitStop = 0;
         chargeTravelled = 0;
         chargeDirection = null;
         parryDamage = 0;
@@ -745,11 +758,9 @@ abstract class RaidBossBase implements RaidBoss {
         if (weapon.isEmpty()) {
             return;
         }
-        if (stateTick % 2 == 0) {
-            swingEffect(weapon);
-        }
         List<Location> path = rig.sweptPointsOf(window.part(), motion.animation(), stateTick,
                 bodyYaw);
+        drawSwing(motion, window, weapon, path, stateTick);
         Set<UUID> alreadyHit = struckByWindow.computeIfAbsent(index, key -> new HashSet<>());
         for (Player player : rig.origin().getWorld().getPlayers()) {
             if (player.isDead() || player.getGameMode().name().equals("SPECTATOR")) {
@@ -759,14 +770,21 @@ abstract class RaidBossBase implements RaidBoss {
             if (!stage.contains(at.getX(), at.getZ())) {
                 continue;
             }
-            if (!withinWeapon(path, at)) {
+            if (!withinWeapon(path, at) || spares(motion, bearing(at))) {
                 continue;
             }
             if (!alreadyHit.add(player.getUniqueId())) {
                 continue;
             }
             hit(player, window.damage(), true);
+            hitStop = Math.max(hitStop, hitStopTicks(motion, window));
         }
+    }
+
+    /** 体の正面から見た、その場所の向き（度）。0 が正面、±180 が真後ろ。 */
+    private double bearing(Location at) {
+        Location here = rig.origin();
+        return normalizeDegrees(Math.toDegrees(Math.atan2(here.getX() - at.getX(), at.getZ() - here.getZ())) - bodyYaw);
     }
 
     private boolean withinWeapon(List<Location> weapon, Location at) {
@@ -1670,6 +1688,49 @@ abstract class RaidBossBase implements RaidBoss {
 
     void particles(Particle particle, Location location, int count, double spread) {
         location.getWorld().spawnParticle(particle, location, count, spread, spread, spread, 0);
+    }
+
+    /**
+     * 武器が通ったあとを描く。判定のある1tickごとに、武器ごとに1回呼ばれる。
+     *
+     * @param weapon 武器のいまの点の並び
+     * @param path   直前の1tickで通った点。{@code weapon} と同じ並びが、時刻の早い順に続く
+     */
+    protected void drawSwing(MotionSpec running, MotionSpec.DamageWindow window, List<Location> weapon,
+                             List<Location> path, int tick) {
+        if (tick % 2 == 0) {
+            swingEffect(weapon);
+        }
+    }
+
+    /**
+     * 武器が届いていても、その向きの相手には当てないか。
+     *
+     * @param degrees 体の正面から見た相手の向き（度）
+     */
+    protected boolean spares(MotionSpec running, double degrees) {
+        return false;
+    }
+
+    /** 武器が人に当たったとき、技の時間を止める長さ（tick）。0 なら止めない。 */
+    protected int hitStopTicks(MotionSpec running, MotionSpec.DamageWindow window) {
+        return 0;
+    }
+
+    /** 武器の点のうち、体から最も遠いもの。切っ先にあたる。 */
+    Location tipOf(List<Location> points) {
+        Location body = rig.origin().add(0, 1.6, 0);
+        Location far = points.get(0);
+        for (Location point : points) {
+            if (point.distanceSquared(body) > far.distanceSquared(body)) {
+                far = point;
+            }
+        }
+        return far;
+    }
+
+    List<Location> weaponPoints(String part) {
+        return rig.hitPointsOf(part);
     }
 
     private void swingEffect(List<Location> weapon) {

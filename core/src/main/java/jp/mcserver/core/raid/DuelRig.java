@@ -261,7 +261,7 @@ final class DuelRig {
         Frame(DuelPose pose, Footing footing) {
             this.pose = pose;
             this.footing = footing;
-            this.turn = new Skeleton.Mat4().rotateXYZ(0, 0, Math.toRadians(footing.bank()))
+            this.turn = tumble().rotateXYZ(0, 0, Math.toRadians(footing.bank()))
                     .rotateXYZ(0, Math.toRadians(pose.get(Field.SPIN)), 0);
 
             // 前へ傾けてから、体の中でひねる
@@ -293,6 +293,20 @@ final class DuelRig {
 
         private double hy() {
             return pose.get(Field.HY);
+        }
+
+        /** 体ごと浮き、腰を中心に前へ回り、軸を傾ける動き。 */
+        private Skeleton.Mat4 tumble() {
+            double up = pose.get(Field.UP);
+            double pitch = pose.get(Field.PITCH);
+            double roll = pose.get(Field.ROLL);
+            if (up == 0 && pitch == 0 && roll == 0) {
+                return new Skeleton.Mat4();
+            }
+            // 軸を傾けたぶん、低くなる側の足が床へ潜らないよう持ち上げる
+            up += Math.abs(Math.sin(Math.toRadians(roll))) * 0.55;
+            return new Skeleton.Mat4().translate(0, up + leg, 0)
+                    .rotateXYZ(Math.toRadians(pitch), 0, 0).rotateXYZ(0, 0, Math.toRadians(roll)).translate(0, -leg, 0);
         }
 
         /** 原作の手の位置を、肩からの相対として個体の腕の長さへ換算する。 */
@@ -351,7 +365,7 @@ final class DuelRig {
             Vec3 neck = point(torso, at("頭"));
             parts.put("頭", placed(new Skeleton.Mat4().rotateXYZ(
                     Math.toRadians(pose.get(Field.LEAN) * 0.4 + pose.get(Field.HD)),
-                    Math.toRadians(-pose.get(Field.TW) * 0.35), 0), neck));
+                    Math.toRadians(-pose.get(Field.TW) * style.headTurn()), 0), neck));
 
             Vec3 up = blade.times(-1);
             Vec3 z = thin.perpendicularTo(up, FORWARD);
@@ -403,7 +417,9 @@ final class DuelRig {
             forward = lerp(forward, Math.sin(angle) * 0.62 * leg, footing.stride());
             lift = lerp(lift, Math.max(0, Math.cos(angle)) * 0.34 * leg, footing.stride());
             lift += footing.air() * leg * 0.25;
-            Vec3 target = new Vec3(joint.x() + side * 0.05, lift, forward);
+            // 近衛は、腰を落とすほど足を横へも開いて踏ん張る
+            double wide = style.braced() ? 0.08 + Math.max(0, 1.02 - hy()) * 1.05 * (1 - footing.stride()) : 0;
+            Vec3 target = new Vec3(joint.x() + side * (0.05 + wide), lift, forward);
             leg(parts, facings, thigh, shin, hip, upright(target), leg / 2, new Vec3(side * 0.12, 0.25, 1), 0.34);
         }
 

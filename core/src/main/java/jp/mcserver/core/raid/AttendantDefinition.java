@@ -177,8 +177,13 @@ public final class AttendantDefinition {
 
     // ------------------------------------------------------------ 待機と移動
 
+    /** 構えて重心を移す周期（tick）。 */
+    private static final int LOOM_LOOP_TICKS = 80;
+
     static Animation idle(boolean hooded, Arm arm) {
-        return KnightDefinition.stance(new DuelRig(rig(hooded, arm), arm.style), arm.style);
+        return new DuelRig(rig(hooded, arm), arm.style).bake("待機", LOOM_LOOP_TICKS, true,
+                tick -> DuelPose.looming(arm.style, 2 * Math.PI * tick / LOOM_LOOP_TICKS),
+                tick -> DuelRig.Footing.PLANTED);
     }
 
     static Animation walk(boolean hooded, Arm arm) {
@@ -236,6 +241,19 @@ public final class AttendantDefinition {
     public static boolean committed(MotionSpec motion, int tick) {
         return motion.damageWindows().stream()
                 .anyMatch(window -> tick >= window.fromTick() - COMMIT_TICKS && tick <= window.toTick());
+    }
+
+    /** 連撃が当たらない背中側の広さ（度）。真後ろから左右へ半分ずつ。 */
+    public static final double BLIND_DEGREES = 100;
+
+    /**
+     * 背中に居るので見逃すか。連撃には体ごと回る振りがあり、刃は背後も通るが、
+     * 「背中へ抜ければ避けられる」という約束のほうを守る。
+     *
+     * @param degrees 体の正面から見た、相手の居る向き（度）。0 が正面、±180 が真後ろ
+     */
+    public static boolean spares(MotionSpec motion, double degrees) {
+        return COMBOS.contains(motion.name()) && Math.abs(degrees) >= 180 - BLIND_DEGREES / 2;
     }
 
     /** 連撃の振りと振りのあいだで、相手へ詰め寄っているか。 */

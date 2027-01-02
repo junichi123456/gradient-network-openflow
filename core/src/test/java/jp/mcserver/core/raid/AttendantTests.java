@@ -20,6 +20,7 @@ public final class AttendantTests {
             phases(check);
             weakPoint(check);
             shift(check);
+            choreography(check);
         } finally {
             AttendantDefinition.useAuthoredModels(false);
         }
@@ -67,6 +68,59 @@ public final class AttendantTests {
             }
         }
         check.accept("近衛: モデルの番号は7001〜7047に収まる", ids.stream().allMatch(id -> id > 7000 && id < 7048));
+    }
+
+    /** 振り付けの決まり（§6「振り付けの決まり」）。 */
+    private static void choreography(BiConsumer<String, Boolean> check) {
+        for (MemoryScene scene : MemoryScene.values()) {
+            for (MotionSpec motion : AttendantDefinition.stage(3, scene).motions()) {
+                if (!AttendantDefinition.COMBOS.contains(motion.name())) {
+                    continue;
+                }
+                int longest = 0;
+                int last = 0;
+                int free = -1;
+                int from = -1;
+                for (MotionSpec.DamageWindow window : motion.damageWindows()) {
+                    if (window.fromTick() == from) {
+                        continue;
+                    }
+                    from = window.fromTick();
+                    if (free >= 0) {
+                        longest = Math.max(longest, last);
+                        last = from - free;
+                    }
+                    free = window.toTick();
+                }
+                check.accept("近衛: " + motion.name() + "は、締めの前でいちばん長く止まる（" + last + "tick）", last > longest);
+                check.accept("近衛: " + motion.name() + "は、背中に居れば当たらない",
+                        AttendantDefinition.spares(motion, 180) && AttendantDefinition.spares(motion, -140)
+                                && !AttendantDefinition.spares(motion, 90) && !AttendantDefinition.spares(motion, 0));
+                check.accept("近衛: " + motion.name() + "は、締めのあと1.5秒以上の隙がある",
+                        motion.animation().durationTicks() - free >= 30);
+            }
+        }
+        DuelPose pose = DuelPose.Style.TWIN.base.with("spin 30").with("spin ~70 up 0.5");
+        check.accept("近衛: 姿勢の差分は、~ を付けるといまの値に足す",
+                pose.get(DuelPose.Field.SPIN) == 100 && pose.get(DuelPose.Field.UP) == 0.5);
+        DuelPhrase phrase = new DuelPhrase(DuelPose.Style.TWIN).coil(12, "hy 0.8 rx -0.7 tw 80")
+                .cut(new DuelPhrase.Hit(MotionSpec.Damage.of(1), "剣"), "tw 20", "tw -40", "tw -80");
+        MotionSpec.DamageWindow window = phrase.windows().get(0);
+        check.accept("近衛: 振りの判定は、溜めの次のtickから振り終わりまで", window.fromTick() == 13 && window.toTick() == 15);
+        double hips = phrase.at(13).get(DuelPose.Field.TW);
+        check.accept("近衛: 胴は切っ先より先に回る", hips < 20 && hips > -40);
+        String side = "tw 40.0 gx 0.3 gz 0.2 wz 15.0 spin ~-20.0";
+        check.accept("近衛: 左右を2回入れ替えると元に戻る",
+                sorted(DuelPhrase.mirrored(DuelPhrase.mirrored(side))).equals(sorted(side)));
+    }
+
+    private static Set<String> sorted(String changes) {
+        String[] words = changes.trim().split("\\s+");
+        Set<String> pairs = new HashSet<>();
+        for (int i = 0; i < words.length; i += 2) {
+            pairs.add(words[i] + "=" + words[i + 1]);
+        }
+        return pairs;
     }
 
     private static void weakPoint(BiConsumer<String, Boolean> check) {

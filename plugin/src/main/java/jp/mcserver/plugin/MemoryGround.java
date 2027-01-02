@@ -84,7 +84,8 @@ final class MemoryGround {
         List<Change> changes = new ArrayList<>();
         wanted.forEach((cell, block) -> changes.add(change(cell, data(block))));
         for (MemoryScene.Cell cell : shown) {
-            if (!wanted.containsKey(cell)) {
+            // 書き終える前に次の場所へ移ると、まだ手を付けていないマスが残る。元のままなので戻さなくてよい
+            if (!wanted.containsKey(cell) && originals.containsKey(cell)) {
                 changes.add(change(cell, originals.get(cell)));
             }
         }
