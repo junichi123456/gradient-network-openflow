@@ -107,6 +107,13 @@ record DuelMove(String name, DuelPose.Style style, int frames, int hitFrom, int 
                     current = current.with(DuelPose.Field.WZ, Math.abs(forward) < 0.3
                             ? 0 : -Math.signum(forward) * turn);
                 }
+                if (!wide && style.paired() && !(" " + step.changes()).contains(" wy ")) {
+                    double forward = Math.cos(Math.toRadians(current.get(DuelPose.Field.WB)));
+                    double turn = Math.toDegrees(Math.asin(Math.max(-0.9, Math.min(0.9,
+                            -current.get(DuelPose.Field.LZ) * 0.95 / style.length))));
+                    current = current.with(DuelPose.Field.WY, Math.abs(forward) < 0.3
+                            ? 0 : -Math.signum(forward) * turn);
+                }
             }
             keys.add(new Key(step.frame(), current, step.ease()));
         }

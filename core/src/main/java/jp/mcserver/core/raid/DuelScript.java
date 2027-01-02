@@ -76,17 +76,18 @@ final class DuelScript {
         int windup = move.windupFrame();
         DuelPose ready = move.at(windup).near(last);
         double offset = ready.get(DuelPose.Field.WA) - move.at(windup).get(DuelPose.Field.WA);
+        double other = ready.get(DuelPose.Field.WB) - move.at(windup).get(DuelPose.Field.WB);
         ready(start, move.at(windup));
         DuelPose drawn = last;
         int until = start + ticks(Math.max(move.followFrame(), move.hitTo()) - windup);
         int from = start;
         add(until, t -> {
             double frame = windup + t * (until - from) * FRAMES_PER_TICK;
-            DuelPose pose = turned(move.at(frame), offset);
+            DuelPose pose = turned(move.at(frame), offset, other);
             // 引き絞ったぶんは、振り始めの1tickで解く
             double release = Math.max(0, 1 - t * (until - from));
             return pose.toward(drawn, release);
-        }, turned(move.at(windup + (until - start) * FRAMES_PER_TICK), offset));
+        }, turned(move.at(windup + (until - start) * FRAMES_PER_TICK), offset, other));
         windows.add(new int[] {
                 start + Math.max(1, (int) ((move.hitFrom() - windup) / FRAMES_PER_TICK)),
                 start + ticks(move.hitTo() - windup)});
@@ -137,8 +138,9 @@ final class DuelScript {
         return this;
     }
 
-    private static DuelPose turned(DuelPose pose, double offset) {
-        return pose.with(DuelPose.Field.WA, pose.get(DuelPose.Field.WA) + offset);
+    private static DuelPose turned(DuelPose pose, double offset, double other) {
+        return pose.with(DuelPose.Field.WA, pose.get(DuelPose.Field.WA) + offset)
+                .with(DuelPose.Field.WB, pose.get(DuelPose.Field.WB) + other);
     }
 
     private static int ticks(double frames) {

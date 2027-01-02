@@ -43,7 +43,11 @@ public enum Attire {
     WEAVER("weaver", List.of(
             new Ornament("robe", new Vec3(0, -4.5, -4.0), Vec3.ZERO, Motion.DRIFT),
             new Ornament("legs_right", new Vec3(0, -6.0, -3.5), Vec3.ZERO, Motion.CREEP_RIGHT),
-            new Ornament("legs_left", new Vec3(0, -6.0, -3.5), Vec3.ZERO, Motion.CREEP_LEFT)));
+            new Ornament("legs_left", new Vec3(0, -6.0, -3.5), Vec3.ZERO, Motion.CREEP_LEFT))),
+    /** 翼飾りの兜・丸い肩当て・腰から下げた外套。組紐は染料の色になる。 */
+    ATTENDANT("attendant", List.of(
+            new Ornament("shoulders", new Vec3(0, 0, 0), Vec3.ZERO, Motion.STILL),
+            new Ornament("cape", new Vec3(0, -9.4, -2.8), Vec3.ZERO, Motion.CAPE)));
 
     /** 部位。 */
     public enum Piece {
@@ -239,7 +243,7 @@ public enum Attire {
     public List<Ornament> tack() {
         Ornament plates = new Ornament(PLATES, Vec3.ZERO, Vec3.ZERO, Motion.STILL);
         return switch (this) {
-            case KNIGHT, PILGRIM -> List.of(plates);
+            case KNIGHT, PILGRIM, ATTENDANT -> List.of(plates);
             case HOLLOW_GUARD -> List.of(plates,
                     new Ornament("blade_slim", new Vec3(8.5, 25.5, -8), new Vec3(118, 0, -12), Motion.FLOAT),
                     new Ornament("blade_slim", new Vec3(-8.5, 25.5, -8), new Vec3(118, 0, 12), Motion.FLOAT),
@@ -260,7 +264,7 @@ public enum Attire {
 
     /** 個体そのものの地の色に近い素材。落とした馬鎧は、もとの素材によらずこの色で渡す。 */
     public Plate ownPlate() {
-        return this == KNIGHT || this == HOLLOW_GUARD ? Plate.IRON : Plate.NETHERITE;
+        return this == KNIGHT || this == HOLLOW_GUARD || this == ATTENDANT ? Plate.IRON : Plate.NETHERITE;
     }
 
     /** 個体そのものの飾りの色。落とした馬鎧に使う。 */
@@ -270,7 +274,7 @@ public enum Attire {
             case HOLLOW_GUARD -> 0x8932B8;
             case MAD_KING -> 0xFED83D;
             case PILGRIM -> 0x169C9C;
-            case WEAVER -> 0xB02E26;
+            case WEAVER, ATTENDANT -> 0xB02E26;
         };
     }
 

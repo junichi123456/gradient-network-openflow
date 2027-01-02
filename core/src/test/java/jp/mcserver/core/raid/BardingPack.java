@@ -39,6 +39,7 @@ final class BardingPack {
             case MAD_KING -> new King();
             case PILGRIM -> new Pilgrim();
             case WEAVER -> new Weaver();
+            case ATTENDANT -> new Attendant();
         };
         baker.add(new Solid("plates", List.of(placed(KnightSculpture.build(dress::trunk))), Vec3.ZERO, 1, false, 5));
 
@@ -521,6 +522,69 @@ final class BardingPack {
         @Override
         void leg(Sculpture s) {
             cuisse(s, WICKER, GILT);
+        }
+    }
+
+    // ------------------------------------------------------------------ 追憶の近衛
+
+    /** 王宮の馬鎧。唐草を彫った丸い板を真鍮で縁取り、赤い組紐を渡す。 */
+    private static class Attendant extends Dress {
+        @Override
+        void trunk(Sculpture s) {
+            s.both(() -> {
+                drape(s, LAMELLAR, 0.10, -4.8, 4.8, 9.8, 6.0, 5.2, 6.0, 5.2);
+                drape(s, PALL, 0.12, -11.4, -5.2, 10.8, 4.2, 5.4, 3.6);
+                // 胸甲。山形に重ねる
+                for (int i = 0; i < 3; i++) {
+                    double y = 18.4 - i * 3.6;
+                    slab(s, i == 0 ? ENGRAVED : PLATED, 1.5 - i * 0.25, 0.5, BREAST, 0.1, y - 1.6, 4.9, y, 5.6, y - 3.4, 0.1, y - 6.0);
+                    rim(s, LATTEN, 0.24, BREAST, 1.3 - i * 0.2, 5.5, y - 3.4, 2.8, y - 4.8, 0, y - 6.0);
+                }
+                // 肩の丸い板
+                slab(s, ENGRAVED, 2.0, 0.9, side(0.05), 12.6, 17.0, 10.6, 20.0, 7.0, 20.4, 4.8, 17.4, 5.4, 13.4, 8.6, 11.4, 11.8, 13.2);
+                rim(s, LATTEN, 0.34, side(0.05), 1.0, 12.6, 17.0, 10.6, 20.0, 7.0, 20.4, 4.8, 17.4, 5.4, 13.4, 8.6, 11.4, 11.8, 13.2, 12.6, 17.0);
+                slab(s, PLATED, 1.1, 0.5, side(0.08), 11.8, 12.6, 5.6, 12.6, 6.4, 9.4, 9.0, 8.2, 11.4, 9.4);
+                // 脇甲
+                slab(s, PLATED, 0.9, 0.5, side(0.05), -5.0, 13.8, 4.6, 13.8, 4.4, 10.0, -4.6, 10.0);
+                rim(s, LATTEN, 0.22, side(0.06), 0.8, 4.6, 10.2, 0, 9.6, -4.8, 10.2);
+                // 尻甲
+                slab(s, PLATED, 1.1, 0.7, BACK, 0.3, -5.4, 5.2, -5.4, 5.4, -10.4, 0.3, -11.0);
+                slab(s, ENGRAVED, 1.5, 0.8, side(0.05), -5.2, 19.6, -9.8, 20.0, -11.4, 16.0, -9.6, 12.2, -5.6, 12.8);
+                rim(s, LATTEN, 0.30, side(0.05), 0.8, -5.2, 19.6, -9.8, 20.0, -11.4, 16.0, -9.6, 12.2, -5.6, 12.8, -5.2, 19.6);
+                slab(s, PLATED, 1.0, 0.5, side(0.08), -5.4, 12.6, -10.4, 12.6, -9.4, 9.0, -6.0, 9.0);
+                slab(s, PLATED, 0.9, 0.5, RUMP, 1.9, 19.6, 5.2, 19.6, 5.4, 14.0, 3.6, 10.2, 1.9, 12.0);
+                // 肩から尻へ渡した組紐
+                rim(s, PLAIT, 0.30, side(0.10), 1.9, 9.6, 12.2, 5.0, 9.4, 0, 8.4, -5.0, 9.6, -8.4, 12.8);
+            });
+            s.hull(LATTEN, p(-1.0, 16.4, 13.0), p(1.0, 16.4, 13.0), p(0, 18.6, 13.0), p(0, 12.8, 13.0), p(0, 15.8, 15.4));
+        }
+
+        @Override
+        void lining(Sculpture s) {
+            pad(s, LAMELLAR, 11.6);
+        }
+
+        @Override
+        void head(Sculpture s) {
+            chanfron(s, PLATED, LATTEN);
+            s.hull(LATTEN, p(-0.9, 11.6, -3.4), p(0.9, 11.6, -3.4), p(0, 11.6, 0.6), p(0, 11.6, -5.0), p(0, 12.9, -2.6));
+            s.both(() -> rim(s, LATTEN, 0.18, BROW, 0.9, 0.9, -4.6, 1.2, 0.4, 2.0, 2.0));
+        }
+
+        @Override
+        void neck(Sculpture s) {
+            s.box(MAIL, -2.05, -6, -5, 2.05, 6, -0.6);
+            crinet(s, PLATED, LATTEN, 5, 0.4);
+        }
+
+        @Override
+        void crest(Sculpture s) {
+            ridge(s, PLATED, 5, 1.2);
+        }
+
+        @Override
+        void leg(Sculpture s) {
+            cuisse(s, ENGRAVED, LATTEN);
         }
     }
 

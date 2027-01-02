@@ -74,10 +74,15 @@ final class DuelRig {
     /** 切っ先を地面へ潜らせない高さ。 */
     private static final double TIP_CLEARANCE = 0.06;
 
+    /** 左手の武器の部位名。 */
+    static final String SECOND = "副剣";
+
     private final Rig rig;
     private final DuelPose.Style style;
     private final String body;
     private final String weapon;
+    /** 左手の武器。持たない個体では null。 */
+    private final String second;
     private final boolean horse;
     private final double arm;
     private final double upperArm;
@@ -92,11 +97,12 @@ final class DuelRig {
         this.horse = rig.partNames().contains("馬胴");
         this.weapon = List.of("槍", "王笏", "剣").stream().filter(rig.partNames()::contains)
                 .findFirst().orElseThrow();
+        this.second = rig.partNames().contains(SECOND) ? SECOND : null;
         this.upperArm = -at("右前腕").y();
         this.arm = upperArm - at(weapon).y();
         this.leg = horse ? 1.5 : at(body).y() + at("右足").y();
         Frame stance = new Frame(style.base, Footing.PLANTED);
-        Map<String, Skeleton.Mat4> world = stance.solve(stance.flat, new LinkedHashMap<>());
+        Map<String, Skeleton.Mat4> world = stance.solve(stance.flat, stance.secondFlat, new LinkedHashMap<>());
         world.keySet().forEach(part -> reference.put(part, relative(part, world).rotationDeg()));
     }
 
@@ -112,12 +118,14 @@ final class DuelRig {
                    IntFunction<Footing> footing) {
         List<Skeleton.Mat4> turns = new ArrayList<>();
         List<Vec3> blades = new ArrayList<>();
+        List<Vec3> others = new ArrayList<>();
         List<Frame> frames = new ArrayList<>();
         for (int tick = 0; tick <= duration; tick++) {
             Frame frame = new Frame(pose.apply(tick), footing.apply(tick));
             frames.add(frame);
             turns.add(frame.turn);
             blades.add(rotate(frame.turn, frame.blade));
+            others.add(rotate(frame.turn, frame.secondBlade));
         }
         Map<String, List<Animation.Keyframe>> tracks = new LinkedHashMap<>();
         Chain cape = new Chain("外套", "外套裾");
@@ -131,12 +139,17 @@ final class DuelRig {
             }
         }
         Vec3 edge = null;
+        Vec3 other = null;
         Map<String, Vec3> facings = new LinkedHashMap<>();
         for (int tick = 0; tick <= duration; tick++) {
             Frame frame = frames.get(tick);
             edge = edge(blades, tick, duration, loop, rotate(frame.turn, frame.flat), edge);
-            Map<String, Skeleton.Mat4> world = frame.solve(rotate(turns.get(tick).inverseRigid(),
-                    edge), facings);
+            if (second != null) {
+                other = edge(others, tick, duration, loop, rotate(frame.turn, frame.secondFlat), other);
+            }
+            Skeleton.Mat4 back = turns.get(tick).inverseRigid();
+            Map<String, Skeleton.Mat4> world = frame.solve(rotate(back, edge),
+                    other == null ? null : rotate(back, other), facings);
             cape.step(frame, tick);
             cape.write(world);
             if (tail != null) {
@@ -162,9 +175,12 @@ final class DuelRig {
      *
      * @param resting 振っていないときの向き
      */
-    private static Vec3 edge(List<Vec3> blades, int tick, int duration, boolean loop,
-                             Vec3 resting, Vec3 previous) {
+    private Vec3 edge(List<Vec3> blades, int tick, int duration, boolean loop,
+                      Vec3 resting, Vec3 previous) {
         Vec3 blade = blades.get(tick);
+        if (style.edged()) {
+            return keen(blades, tick, duration, loop, resting.times(-1), previous);
+        }
         Vec3 sum = resting.times(0.15);
         for (int k = tick - 1; k <= tick + 2; k++) {
             if (k < 0 || k + 1 > duration || loop) {
@@ -183,6 +199,44 @@ final class DuelRig {
         return previous.times(0.35).plus(wanted.times(0.65)).perpendicularTo(blade, wanted);
     }
 
+    /** 片刃の武器の刃を返すとき、1tickで柄を回してよい角度（度）。 */
+    private static final double TURN_DEGREES = 26;
+
+    /** 振りとみなす、1tickあたりの切っ先の動き（正弦）。これより遅い動きでは刃を返さない。 */
+    private static final double SWING = 0.12;
+
+    /**
+     * 片刃の武器の、平たい面の向き。刃のある側（部位の +X）が、振る向きの先に立つ。
+     *
+     * <p>次の振りを先に見て、構えているあいだに柄を返しておく。
+     */
+    private static Vec3 keen(List<Vec3> blades, int tick, int duration, boolean loop,
+                             Vec3 resting, Vec3 previous) {
+        Vec3 blade = blades.get(tick);
+        Vec3 before = previous == null ? null : previous.perpendicularTo(blade, resting);
+        Vec3 wanted = null;
+        for (int k = tick - 1; k <= tick + 8 && !loop; k++) {
+            if (k < 0 || k + 1 > duration) {
+                continue;
+            }
+            Vec3 axis = blades.get(k).cross(blades.get(k + 1));
+            if (axis.length() > SWING) {
+                wanted = axis.perpendicularTo(blade, UP);
+                break;
+            }
+        }
+        if (wanted == null) {
+            wanted = tick > duration - 12 || before == null || loop ? resting.perpendicularTo(blade, UP) : before;
+        }
+        if (before == null) {
+            // 立ち姿と同じ向きから始め、構えながら返す
+            return resting.perpendicularTo(blade, UP);
+        }
+        double angle = Math.atan2(before.cross(wanted).dot(blade), before.dot(wanted));
+        double turn = Math.max(-1, Math.min(1, angle / Math.toRadians(TURN_DEGREES))) * Math.toRadians(TURN_DEGREES);
+        return before.times(Math.cos(turn)).plus(blade.cross(before).times(Math.sin(turn))).unit();
+    }
+
     // ------------------------------------------------------------ 1tickぶんの姿勢
 
     /** 体ごとの回転（spin）を掛ける前の座標で解く。 */
@@ -199,6 +253,10 @@ final class DuelRig {
         private final Vec3 blade;
         /** 振っていないときの刃の平たい面の向き。 */
         private final Vec3 flat;
+        /** 左手の位置と、左手の武器の切っ先・平たい面の向き。 */
+        private final Vec3 secondHand;
+        private final Vec3 secondBlade;
+        private final Vec3 secondFlat;
 
         Frame(DuelPose pose, Footing footing) {
             this.pose = pose;
@@ -219,8 +277,18 @@ final class DuelRig {
 
             this.hand = reachable(point(torso, at("右腕")),
                     hand(facing, at("右腕"), -DUEL_SHOULDER_X, Field.GX, Field.GY, Field.GZ));
-            this.blade = blade();
+            this.blade = blade(hand, weapon, Field.WA, Field.WZ);
             this.flat = RIGHT.perpendicularTo(blade, UP);
+            if (second == null) {
+                this.secondHand = Vec3.ZERO;
+                this.secondBlade = FORWARD;
+            } else {
+                this.secondHand = reachable(point(torso, at("左腕")),
+                        hand(facing, at("左腕"), DUEL_SHOULDER_X, Field.LX, Field.LY, Field.LZ));
+                Vec3 mirrored = blade(secondHand, second, Field.WB, Field.WY);
+                this.secondBlade = new Vec3(-mirrored.x(), mirrored.y(), mirrored.z());
+            }
+            this.secondFlat = RIGHT.perpendicularTo(secondBlade, UP);
         }
 
         private double hy() {
@@ -246,9 +314,9 @@ final class DuelRig {
             return line.length() <= limit ? hand : shoulder.plus(line.unit().times(limit));
         }
 
-        private Vec3 blade() {
-            double wa = Math.toRadians(pose.get(Field.WA));
-            double wz = Math.toRadians(pose.get(Field.WZ));
+        private Vec3 blade(Vec3 hand, String weapon, Field elevation, Field aside) {
+            double wa = Math.toRadians(pose.get(elevation));
+            double wz = Math.toRadians(pose.get(aside));
             double flat = Math.cos(wa) * Math.cos(wz);
             // 前へ向けているあいだは、切っ先がプレイヤーの高さへ来るまで下げる
             if (flat > 0) {
@@ -274,9 +342,10 @@ final class DuelRig {
          * 部位ごとの姿勢（世界座標）を求める。
          *
          * @param thin    刃の平たい面の向き
+         * @param other   左手の武器の、平たい面の向き。持たなければ null
          * @param facings 手足の正面の向き。直前のtickの値を受け取り、このtickの値を書き戻す
          */
-        private Map<String, Skeleton.Mat4> solve(Vec3 thin, Map<String, Vec3> facings) {
+        private Map<String, Skeleton.Mat4> solve(Vec3 thin, Vec3 other, Map<String, Vec3> facings) {
             Map<String, Skeleton.Mat4> parts = new LinkedHashMap<>();
             parts.put(body, torso);
             Vec3 neck = point(torso, at("頭"));
@@ -298,8 +367,14 @@ final class DuelRig {
             left = left.lerp(hand.minus(blade.times(style.secondGrip * arm / DUEL_ARM)),
                     Math.max(0, Math.min(1, pose.get(Field.TWO))));
             Vec3 leftShoulder = point(torso, at("左腕"));
-            limb(parts, facings, "左腕", "左前腕", leftShoulder, reachable(leftShoulder, left), upperArm,
-                    arm - upperArm, new Vec3(0.35, -0.6, -0.75), FORWARD, FORWARD);
+            limb(parts, facings, "左腕", "左前腕", leftShoulder, second == null ? reachable(leftShoulder, left)
+                            : secondHand, upperArm,
+                    arm - upperArm, new Vec3(0.35, -0.6, -0.75), FORWARD, second == null ? FORWARD : secondBlade);
+            if (second != null) {
+                Vec3 above = secondBlade.times(-1);
+                Vec3 face = other.perpendicularTo(above, FORWARD);
+                parts.put(second, Skeleton.Mat4.of(above.cross(face), above, face, secondHand));
+            }
 
             if (horse) {
                 horseLegs(parts, facings);
@@ -507,7 +582,7 @@ final class DuelRig {
 
         private Skeleton.Mat4 anchorOf(Frame current) {
             return anchor.equals(body) ? current.torsoWorld
-                    : current.solve(current.flat, new LinkedHashMap<>()).get(anchor);
+                    : current.solve(current.flat, current.secondFlat, new LinkedHashMap<>()).get(anchor);
         }
 
         void step(Frame current, int tick) {

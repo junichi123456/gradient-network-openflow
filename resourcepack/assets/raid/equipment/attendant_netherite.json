@@ -1,0 +1,4 @@
+{ "layers": {
+  "humanoid": [{ "texture": "raid:attendant_netherite" }, { "texture": "raid:attendant_dye", "dyeable": { "color_when_undyed": -393218 } }],
+  "humanoid_leggings": [{ "texture": "raid:attendant_netherite" }, { "texture": "raid:attendant_dye", "dyeable": { "color_when_undyed": -393218 } }]
+} }

@@ -443,7 +443,21 @@ final class SculptureBaker {
         return this;
     }
 
+    private boolean slim;
+
+    /**
+     * 絵の横を992までにする。横2048の絵は余白込みで2050になり、まとめた絵の右端に幅2042の帯が余る。
+     * その帯へ2枚並ぶ。
+     */
+    SculptureBaker slim() {
+        slim = true;
+        return this;
+    }
+
     private int[][] sheets() {
+        if (slim) {
+            return new int[][] {{992, 1024}, {992, 2048}, {992, 4096}};
+        }
         return narrow ? new int[][] {{1024, 1024}, {1024, 2048}, {1024, 4096}} : SHEETS;
     }
 
@@ -770,7 +784,10 @@ final class SculptureBaker {
                     vested ? panel.evenNormalAt(q) : panel.normalAt(q));
             boolean woven = finish.ordinal() >= Sculpture.Finish.MASK.ordinal();
             boolean dead = !woven && finish.ordinal() >= Sculpture.Finish.VISAGE.ordinal();
-            double[] color = woven ? Loomwork.color(finish, shape.drawnAt(panel.space(q)), bent,
+            boolean armed = finish.ordinal() >= Sculpture.Finish.PLATED.ordinal();
+            double[] color = armed ? Armory.color(finish, shape.drawnAt(panel.space(q)), bent,
+                    panel.edge(q, 0.13), panel.face.normal())
+                    : woven ? Loomwork.color(finish, shape.drawnAt(panel.space(q)), bent,
                     panel.edge(q, 0.13), panel.clothAt(q))
                     : dead ? Mourning.color(finish, shape.drawnAt(panel.space(q)), bent,
                     panel.edge(q, 0.13), panel.clothAt(q), shape.dye())

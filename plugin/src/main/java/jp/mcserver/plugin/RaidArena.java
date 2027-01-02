@@ -11,12 +11,15 @@ import org.bukkit.World;
 import org.bukkit.WorldCreator;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.plugin.Plugin;
 
 /**
@@ -268,6 +271,18 @@ final class RaidArena implements Listener {
         event.setCancelled(true);
         event.getPlayer().sendActionBar(net.kyori.adventure.text.Component.text(
                 "レイド次元ではブロックを壊せません"));
+    }
+
+    /**
+     * 景色の戸や植木鉢を触らせない。手に持った物（盾・弓・食べ物）はそのまま使える。
+     * 畑や感圧板を踏んだときも同じ。
+     */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onTouch(PlayerInteractEvent event) {
+        if (event.getClickedBlock() != null && isArena(event.getClickedBlock().getLocation())
+                && event.getAction() != Action.LEFT_CLICK_BLOCK) {
+            event.setUseInteractedBlock(Event.Result.DENY);
+        }
     }
 
     /** PvP を禁じる（§0 の全体規定）。 */

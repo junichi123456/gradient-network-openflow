@@ -611,6 +611,29 @@ Expand-Archive -Path raidboss.zip -DestinationPath E:\raid-test-server -Force
 - [ ] 体力65%・30%で列が伸び、弾が増える
 - [ ] 倒すと亡者が全員、魂になって消える。「不帰の〜」という名前の品が出る。何も残らない
 
+## 追憶の近衛（`raid_species.md` §6）
+
+```
+/raid warp
+/raid spawn attendant
+```
+
+**会場で行う。** ほかの場所では武器だけが変わり、景色は変わらない。防具は狂王のときと同じ。
+
+遊び方: 連撃（王宮六連・花嵐・辻断ち・三連槌・追想五連）を、近くで、誰も当たらずに最後まで避けきると、頭が開く。盾で受けると「当たった」と数える。
+
+### 確認する項目
+
+- [ ] 召喚すると会場が王宮の中庭に変わり、翼飾りの兜の騎士が両手に剣を持って立つ
+- [ ] 連撃を横か背中へ抜けて避けられる。避けきると「しのぎきった」と出て、頭に会心が入る
+- [ ] 体力80%で兜が頭巾に変わり、花屋と王宮を行き来する
+- [ ] 体力60%で5か所を巡り、武器が変わる（戦斧・大槌・双曲刀・大剣・双直剣）
+- [ ] 「次元送り」で、次の場所と武器の名前が先に出る。着いた直後は斬りかかってこない
+- [ ] 景色が変わる瞬間に、画面が目に見えて止まらない（F3 のフレームレートで比べる）
+- [ ] 壁や家具に埋まったまま動けなくならない
+- [ ] 床鳴らし・落星の波を、跳んで越えられる
+- [ ] 倒すと元の会場に戻り、空の色も戻る。「追憶の〜」という名前の品が出る
+
 ## 鍛治型の外装（`raid_species.md` §1「鍛治型の外装」）
 
 | コマンド | 内容 |
@@ -622,7 +645,7 @@ Expand-Archive -Path raidboss.zip -DestinationPath E:\raid-test-server -Force
 | `/raid attire horse weaver iron red` | 鉄の馬鎧を赤い染料で仕立てた姿の馬を出す |
 | `/raid attire off` | 防具を外して持ち物へ戻す |
 
-個体は `knight` / `hollow` / `king` / `pilgrim` / `weaver`、素材は `leather` `copper` `chainmail` `iron` `golden` `diamond` `netherite`、染料は `red` など16色。
+個体は `knight` / `hollow` / `king` / `pilgrim` / `weaver` / `attendant`、素材は `leather` `copper` `chainmail` `iron` `golden` `diamond` `netherite`、染料は `red` など16色。
 
 **確かめること**
 

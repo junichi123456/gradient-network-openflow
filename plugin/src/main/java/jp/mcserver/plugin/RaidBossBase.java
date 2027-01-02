@@ -573,6 +573,7 @@ abstract class RaidBossBase implements RaidBoss {
                 announce("§7着地の隙 — " + idleTarget + "tick");
             }
             chargeDirection = null;
+            onMotionEnd(motion, landedThisMotion, interrupted);
             enter(State.TURN);
         }
     }
@@ -957,6 +958,58 @@ abstract class RaidBossBase implements RaidBoss {
 
     /** 技の1tickごとに呼ばれる。姿勢を送ったあと、跳躍・突進・攻撃判定より前である。 */
     protected void onMotionTick(MotionSpec running, int tick) {
+    }
+
+    /**
+     * 技を終えた直後、次の待機へ移る前に呼ばれる。
+     *
+     * @param landed 誰かに当たったか。盾で受けられたものも含む
+     */
+    protected void onMotionEnd(MotionSpec finished, boolean landed, boolean interrupted) {
+    }
+
+    /** 次の待機を、少なくともこの長さにする。 {@link #onMotionEnd} の中で呼ぶ。 */
+    void linger(int ticks) {
+        idleTarget = Math.max(idleTarget, ticks);
+    }
+
+    /** 足の下の面の高さを個体が決めるときに返す。null なら地形から求める。 */
+    protected Double floorLevel() {
+        return null;
+    }
+
+    /** 最も近い相手へ詰め寄る。{@link Tuning#standoffBlocks()} より内へは入らない。 */
+    void advance(double blocks) {
+        double room = distanceToNearest() - tuning.standoffBlocks();
+        if (nearest() != null && room > 0) {
+            step(forwardDirection(), Math.min(blocks, room));
+        }
+    }
+
+    /**
+     * 体力の割合は同じまま、骨格と技だけを入れ替える（追憶の近衛の武器）。激昂の進みは引き継ぐ。
+     *
+     * @param next いまの段階と同じ体力の割合を持つ段階
+     */
+    void recast(RaidSpecies.Phase next) {
+        phase = next;
+        rebuild();
+        enter(State.IDLE);
+        idleTarget = rage.idleTicks(phase.behavior().idleTicks());
+    }
+
+    /** いまの段階の骨格で、表示を作り直す。 */
+    private void rebuild() {
+        selector.reset();
+        wasExposed = false;
+        Location origin = rig.origin();
+        rig.despawn();
+        rig = new BossRig(species.rigFor(phase), origin);
+        parts = new PartTracker(species.rigFor(phase));
+        rig.spawn();
+        lastPose = new HashMap<>();
+        playing = null;
+        transition.clear();
     }
 
     /** 1tickの最後、体を動かし終えたあとに呼ばれる。 */
@@ -1368,23 +1421,16 @@ abstract class RaidBossBase implements RaidBoss {
     private void checkPhase() {
         int percent = (int) Math.ceil(health * 100 / maxHealth);
         RaidSpecies.Phase current = species.phaseAt(Math.max(0, Math.min(100, percent)));
-        if (current == phase) {
+        // 同じ割合のまま骨格を入れ替えている個体がいる（recast）ため、割合で見比べる
+        if (current.healthThreshold() == phase.healthThreshold()) {
             return;
         }
         RaidSpecies.Phase previous = phase;
         phase = current;
         idleTarget = phase.behavior().idleTicks();
-        selector.reset();
         rage.reset();
-        wasExposed = false;
         Location origin = rig.origin();
-        rig.despawn();
-        rig = new BossRig(species.rigFor(phase), origin);
-        parts = new PartTracker(species.rigFor(phase));
-        rig.spawn();
-        lastPose = new HashMap<>();
-        playing = null;
-        transition.clear();
+        rebuild();
         enter(State.IDLE);
         announce("§5" + phase.name() + " へ移行 — " + phase.gimmick());
         title("§5" + phase.name(), "§7" + phaseChangeWords());
@@ -1452,6 +1498,12 @@ abstract class RaidBossBase implements RaidBoss {
 
     /** 足元の地面に合わせた位置を返す。地形が無ければ元の高さを保つ。 */
     private Location grounded(Location target) {
+        Double level = floorLevel();
+        if (level != null) {
+            Location flat = target.clone();
+            flat.setY(level);
+            return flat;
+        }
         World world = target.getWorld();
         int x = target.getBlockX();
         int z = target.getBlockZ();

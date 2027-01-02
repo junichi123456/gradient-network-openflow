@@ -36,14 +36,19 @@ public final class DuelPortTests {
             HollowGuardDefinition.useAuthoredModels(false);
             MadKingDefinition.useAuthoredModels(false);
         }
+        moves(check, bosses);
+        variants(check);
+        orbitFacing(check);
+    }
+
+    /** どの個体の動きにも共通の検査。 */
+    static void moves(BiConsumer<String, Boolean> check, Map<RaidSpecies, Double> bosses) {
         telegraphs(check, bosses.keySet());
         hits(check, bosses);
         rendering(check, bosses.keySet());
         traffic(check, bosses.keySet());
         ground(check, bosses.keySet());
         transitions(check, bosses.keySet());
-        variants(check);
-        orbitFacing(check);
     }
 
     // ------------------------------------------------------------ 原作との一致
@@ -114,7 +119,13 @@ public final class DuelPortTests {
             for (var phase : boss.phases()) {
                 for (MotionSpec motion : phase.motions()) {
                     int free = 0;
+                    int from = -1;
                     for (var window : motion.damageWindows()) {
+                        if (window.fromTick() == from) {
+                            // 両手の武器が同時に当たる振り
+                            continue;
+                        }
+                        from = window.fromTick();
                         // 連続技の2発目以降は、前の判定が終わってからが構えになる
                         if (window.fromTick() != window.toTick()
                                 && window.fromTick() - free < READY_TICKS) {
@@ -149,7 +160,7 @@ public final class DuelPortTests {
                             missed += String.format(" %s%s%d（%.2fまで）", phase.name(),
                                     motion.name(), window.fromTick(), far);
                         }
-                        if (List.of("旋風槍", "双月", "投げ払い").contains(motion.name())) {
+                        if (List.of("旋風槍", "双月", "投げ払い", "輪舞", "散華", "薙ぎ払い", "大輪").contains(motion.name())) {
                             for (int angle = 0; angle < 360; angle += 15) {
                                 if (!strikes(rig, motion, window, angle, range,
                                         entry.getValue())) {

@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import jp.mcserver.core.raid.Attire;
+import jp.mcserver.core.raid.AttendantDefinition;
 import jp.mcserver.core.raid.HollowGuardDefinition;
 import jp.mcserver.core.raid.KnightDefinition;
 import jp.mcserver.core.raid.MadKingDefinition;
@@ -122,6 +123,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onEnable() {
+        MemoryGround.prepare();
         getServer().getPluginManager().registerEvents(this, this);
         // 村人の取引テーブル（§3.2）。レイドとは独立だが、常駐の購読はここへ集約する
         getServer().getPluginManager().registerEvents(new VillagerTradeFilter(getLogger()), this);
@@ -264,6 +266,23 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                             player.sendMessage("§7半径30の平らな場所か、会場（/raid warp）で戦ってください");
                         }
                     }
+                    case "attendant" -> {
+                        // 景色を丸ごと描き直すため、会場では床の真ん中に合わせる
+                        boolean arena = RaidArena.isArena(player.getLocation());
+                        Location at = arena ? RaidArena.center(player.getWorld()) : player.getLocation();
+                        AttendantBoss boss = new AttendantBoss(this, at);
+                        boss.spawn();
+                        active.add(boss);
+                        player.sendMessage("追憶の近衛を召喚しました（参加人数 "
+                                + boss.participants() + " / 体力 " + boss.maxHealth()
+                                + "）。体力80%と60%で形態が変わります");
+                        player.sendMessage("§7連撃（§f王宮六連§7・§f花嵐§7など）を、近くで、誰も当たらず盾も使わずに"
+                                + "最後まで避けきると、頭が開く");
+                        if (!arena) {
+                            player.sendMessage("§7ここでは武器だけが変わり、景色は変わりません。"
+                                    + "次元の移動は会場（/raid warp）で見られます");
+                        }
+                    }
                     case "hollow" -> {
                         HollowGuardBoss boss = new HollowGuardBoss(this, player.getLocation());
                         boss.spawn();
@@ -393,7 +412,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
             player.sendMessage("§7/raid attire stand <個体> [素材] [染料] … 仕立て済みの一式を着た防具立てを置く");
             player.sendMessage("§7/raid attire horse <個体> [素材] [染料] … 馬鎧を着た馬を出す（素材を省くと、個体が落とす馬鎧）");
             player.sendMessage("§7/raid attire off … 防具を外して持ち物へ戻す");
-            player.sendMessage("§7個体: knight / hollow / king / pilgrim / weaver　"
+            player.sendMessage("§7個体: knight / hollow / king / pilgrim / weaver / attendant　"
                     + "素材: leather copper chainmail iron golden diamond netherite　染料: red blue など");
             return;
         }
@@ -461,6 +480,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
             MadKingDefinition.useAuthoredModels(true);
             PilgrimDefinition.useAuthoredModels(true);
             WeaverDefinition.useAuthoredModels(true);
+            AttendantDefinition.useAuthoredModels(true);
         }
     }
 
@@ -481,12 +501,14 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         MadKingDefinition.useAuthoredModels(authored);
         PilgrimDefinition.useAuthoredModels(authored);
         WeaverDefinition.useAuthoredModels(authored);
+        AttendantDefinition.useAuthoredModels(authored);
         int reborn = 0;
         List<Location> knightPlaces = new ArrayList<>();
         List<Location> hollowPlaces = new ArrayList<>();
         List<Location> kingPlaces = new ArrayList<>();
         List<Location> pilgrimPlaces = new ArrayList<>();
         List<Location> weaverPlaces = new ArrayList<>();
+        List<Location> attendantPlaces = new ArrayList<>();
         for (RaidBoss boss : active) {
             if (boss instanceof KnightBoss knight) {
                 knightPlaces.add(knight.location());
@@ -498,6 +520,8 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                 pilgrimPlaces.add(pilgrim.stageCenter());
             } else if (boss instanceof WeaverBoss weaver) {
                 weaverPlaces.add(weaver.stageCenter());
+            } else if (boss instanceof AttendantBoss attendant) {
+                attendantPlaces.add(attendant.stageCenter());
             }
         }
         active.removeIf(boss -> {
@@ -533,6 +557,12 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         }
         for (Location place : weaverPlaces) {
             WeaverBoss boss = new WeaverBoss(this, place);
+            boss.spawn();
+            active.add(boss);
+            reborn++;
+        }
+        for (Location place : attendantPlaces) {
+            AttendantBoss boss = new AttendantBoss(this, place);
             boss.spawn();
             active.add(boss);
             reborn++;

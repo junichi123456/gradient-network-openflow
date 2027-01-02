@@ -223,6 +223,12 @@ final class RaidHost implements Listener {
             weaver.spawn();
             boss = weaver;
             label = "綻びの織女";
+        } else if (species.equals(jp.mcserver.core.raid.AttendantDefinition.ID)) {
+            AttendantBoss attendant = new AttendantBoss(plugin, RaidArena.bossDrop(world),
+                    RaidArena.FACING_NORTH, true);
+            attendant.spawn();
+            boss = attendant;
+            label = "追憶の近衛";
         } else if (species.startsWith("hollow")) {
             HollowGuardBoss hollow = new HollowGuardBoss(plugin, RaidArena.bossDrop(world),
                     RaidArena.FACING_NORTH, true);

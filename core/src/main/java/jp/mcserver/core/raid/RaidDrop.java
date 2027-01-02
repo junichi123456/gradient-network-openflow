@@ -119,6 +119,7 @@ public final class RaidDrop {
             case MadKingDefinition.ID -> "狂王";
             case PilgrimDefinition.ID -> "不帰";
             case WeaverDefinition.ID -> "綻び";
+            case AttendantDefinition.ID -> "追憶";
             default -> KNIGHT_TITLE;
         };
     }
@@ -130,6 +131,7 @@ public final class RaidDrop {
             case MadKingDefinition.ID -> "覇権の狂王";
             case PilgrimDefinition.ID -> "不帰の巡礼者";
             case WeaverDefinition.ID -> "綻びの織女";
+            case AttendantDefinition.ID -> "追憶の近衛";
             default -> "騎士型";
         };
     }

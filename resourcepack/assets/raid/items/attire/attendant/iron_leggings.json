@@ -1,0 +1,2 @@
+{ "model": { "type": "minecraft:composite", "models": [{ "type": "minecraft:model", "model": "minecraft:item/iron_leggings" },
+  { "type": "minecraft:model", "model": "raid:attire/attendant/mark", "tints": [{ "type": "minecraft:dye", "default": 16383998 }] }] } }

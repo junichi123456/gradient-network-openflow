@@ -27,6 +27,7 @@ public final class PoseDump {
         List<String> poses = new ArrayList<>();
         PilgrimDefinition.useAuthoredModels(true);
         WeaverDefinition.useAuthoredModels(true);
+        AttendantDefinition.useAuthoredModels(true);
         for (int i = 1; i + 3 < args.length; i += 4) {
             if (args[i].equals("pilgrim")) {
                 Rig rig = PilgrimDefinition.rig();
@@ -36,6 +37,20 @@ public final class PoseDump {
             if (args[i].equals("weaver")) {
                 Rig rig = WeaverDefinition.rig();
                 poses.add(json(rig, Skeleton.placements(rig, weaver(args[i + 2]), Integer.parseInt(args[i + 3]))));
+                continue;
+            }
+            if (args[i].equals("attendant")) {
+                // 段階の番号の代わりに、武器の名前を受け取る。TWIN1 は第一形態の双直剣
+                boolean hooded = !args[i + 1].equals("TWIN1");
+                var arm = hooded ? AttendantDefinition.Arm.valueOf(args[i + 1]) : AttendantDefinition.Arm.TWIN;
+                Rig rig = AttendantDefinition.rig(hooded, arm);
+                String name = args[i + 2];
+                Animation animation = args[i + 2].equals("walk") ? AttendantDefinition.walk(hooded, arm)
+                        : args[i + 2].equals("idle") ? AttendantDefinition.idle(hooded, arm)
+                        : args[i + 2].equals(AttendantDefinition.SHIFT) ? AttendantDefinition.shift(arm, hooded).animation()
+                        : AttendantMotions.of(arm, hooded, 20).stream().filter(motion -> motion.name().equals(name))
+                        .findFirst().orElseThrow().animation();
+                poses.add(json(rig, Skeleton.placements(rig, animation, Integer.parseInt(args[i + 3]))));
                 continue;
             }
             RaidSpecies boss = args[i].equals("knight")

@@ -78,8 +78,15 @@ public final class ModelPack {
             Files.writeString(items.resolve("paper.json"), dispatch(only), StandardCharsets.UTF_8);
             return;
         }
+        if (args.length > 1 && args[1].equals(AttendantDefinition.ID)) {
+            Map<Integer, String> only = new TreeMap<>();
+            attendant(root, only);
+            Files.writeString(items.resolve("paper.json"), dispatch(only), StandardCharsets.UTF_8);
+            return;
+        }
         PilgrimDefinition.useAuthoredModels(true);
         WeaverDefinition.useAuthoredModels(true);
+        AttendantDefinition.useAuthoredModels(true);
         if (args.length > 1 && args[1].equals("attire")) {
             // 装いだけを書き出す。3つ目に個体の識別子を渡すと、その1体ぶんだけになる
             AttirePack.write(root, args.length > 2 ? args[2] : "");
@@ -109,6 +116,7 @@ public final class ModelPack {
         shades(root, dispatch);
         weaver(root, dispatch);
         sky(root, dispatch);
+        attendant(root, dispatch);
         AttirePack.write(root, "");
         // 布の裂け目は型紙を作った順番で変わる。ほかの絵を変えないよう最後に焼く
         ArenaPack.write(root, dispatch);
@@ -255,6 +263,45 @@ public final class ModelPack {
             dispatch.put(part.modelId(), WeaverDefinition.ID + "/" + file);
         }
         baker.write(root.resolve("assets/minecraft/textures"));
+    }
+
+    /** 追憶の近衛。第一形態の体、第二形態からの体、5種の武器を、重複なく書き出す。 */
+    private static void attendant(Path root, Map<Integer, String> dispatch) throws IOException {
+        AttendantDefinition.useAuthoredModels(true);
+        Map<String, String> names = Map.ofEntries(Map.entry("胴", "torso"), Map.entry("頭", "head"),
+                Map.entry("右肩", "shoulder_right"), Map.entry("左肩", "shoulder_left"),
+                Map.entry("右腕", "arm_right"), Map.entry("左腕", "arm_left"),
+                Map.entry("右前腕", "forearm_right"), Map.entry("左前腕", "forearm_left"),
+                Map.entry("右足", "thigh_right"), Map.entry("左足", "thigh_left"),
+                Map.entry("右すね", "shin_right"), Map.entry("左すね", "shin_left"),
+                Map.entry("外套", "cape"), Map.entry("外套裾", "cape_hem"));
+        Path models = root.resolve("assets/minecraft/models/" + AttendantDefinition.ID);
+        SculptureBaker royal = new SculptureBaker("item/" + AttendantDefinition.ID + "/royal").slim();
+        SculptureBaker cloaked = new SculptureBaker("item/" + AttendantDefinition.ID + "/cloaked").slim();
+        SculptureBaker arms = new SculptureBaker("item/" + AttendantDefinition.ID + "/arms").slim();
+        Set<Integer> written = new HashSet<>();
+        for (AttendantDefinition.Arm arm : AttendantDefinition.Arm.values()) {
+            for (boolean hooded : arm == AttendantDefinition.Arm.TWIN ? new boolean[] {false, true} : new boolean[] {true}) {
+                Rig rig = AttendantDefinition.rig(hooded, arm);
+                for (Skeleton.Placement at : Skeleton.placements(rig, AttendantDefinition.idle(hooded, arm), 0)) {
+                    Rig.Part part = rig.part(at.part());
+                    if (!written.add(part.modelId())) {
+                        continue;
+                    }
+                    boolean held = at.part().endsWith("剣");
+                    String file = held ? arm.name().toLowerCase(java.util.Locale.ROOT)
+                            + (at.part().equals("剣") ? "_right" : "_left")
+                            : names.get(at.part()) + (part.modelId() > 7020 ? "_hooded" : "");
+                    (held ? arms : hooded ? cloaked : royal).add(models.resolve(file + ".json"), at.part() + " / ID " + part.modelId(),
+                            AttendantSculpture.of(at.part(), hooded, arm), part.appearance().modelScale(),
+                            at.rotationDeg(), AttendantSculpture.density(at.part()));
+                    dispatch.put(part.modelId(), AttendantDefinition.ID + "/" + file);
+                }
+            }
+        }
+        royal.write(root.resolve("assets/minecraft/textures"));
+        cloaked.write(root.resolve("assets/minecraft/textures"));
+        arms.write(root.resolve("assets/minecraft/textures"));
     }
 
     /** 織女が技に使う、星・月・体を覆う糸。 */

@@ -50,9 +50,10 @@ public final class AttireTests {
                 }
             }
         }
-        t.accept("5体×35品の絵の名前が重ならない", count == 5 * 35 && models.size() == count);
+        t.accept("6体×35品の絵の名前が重ならない", count == 6 * 35 && models.size() == count);
         t.accept("外装の識別子は、ドロップ品の付け札と同じ", Attire.of(MadKingDefinition.ID).isPresent()
                 && Attire.of(PilgrimDefinition.ID).isPresent() && Attire.of(WeaverDefinition.ID).isPresent()
+                && Attire.of(AttendantDefinition.ID).isPresent()
                 && Attire.of("hollow_guard").isPresent() && Attire.of("knight").isPresent()
                 && Attire.of("zombie").isEmpty());
         t.accept("外装の名前に、部位の呼び名（騎士型）を出さない",

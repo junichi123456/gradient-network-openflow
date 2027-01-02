@@ -43,6 +43,7 @@ final class AttirePack {
         MadKingDefinition.useAuthoredModels(true);
         PilgrimDefinition.useAuthoredModels(true);
         WeaverDefinition.useAuthoredModels(true);
+        AttendantDefinition.useAuthoredModels(true);
         for (Attire attire : Attire.values()) {
             if (!only.isEmpty() && !only.equals(attire.id())) {
                 continue;
@@ -53,6 +54,7 @@ final class AttirePack {
                 case MAD_KING -> king();
                 case PILGRIM -> pilgrim();
                 case WEAVER -> weaver();
+                case ATTENDANT -> attendant();
             };
             baker.write(root);
             BardingPack.of(attire).write(root);
@@ -116,26 +118,26 @@ final class AttirePack {
      * 兜の鉢。個体の頭は前しか作り込んでいないので、横・後ろ・上をここで塞ぐ。
      * 長さは体の画素で書き、{@code k} で割って個体の単位へ合わせる。
      */
-    private static Placed bowl(double k) {
+    private static Placed bowl(double k, Finish plate) {
         Sculpture shape = KnightSculpture.build(s -> {
             s.box(Finish.FRAME, -4.62, -4.3, -4.62, 4.62, 4.62, 4.62);
             // 左右と後ろの板。間の溝から暗い骨格がのぞく
             s.both(() -> {
-                s.hull(Finish.IVORY, p(3.2, 5.0, 4.3), p(5.2, 4.6, 2.4), p(5.2, -3.4, 2.4), p(3.4, -4.2, 4.3),
+                s.hull(plate, p(3.2, 5.0, 4.3), p(5.2, 4.6, 2.4), p(5.2, -3.4, 2.4), p(3.4, -4.2, 4.3),
                         p(3.5, 4.4, 5.1), p(5.1, 4.2, 4.0), p(5.1, -3.0, 4.0), p(3.7, -3.8, 5.1));
-                s.hull(Finish.IVORY, p(4.5, 5.0, 2.6), p(4.5, 0.4, 3.2), p(4.5, 0.4, -4.4), p(4.5, 5.0, -4.4),
+                s.hull(plate, p(4.5, 5.0, 2.6), p(4.5, 0.4, 3.2), p(4.5, 0.4, -4.4), p(4.5, 5.0, -4.4),
                         p(5.2, 4.2, 2.2), p(5.4, 0.8, 2.8), p(5.4, 0.8, -4.4), p(5.2, 4.2, -4.4));
-                s.hull(Finish.IVORY, p(4.4, -0.2, 1.6), p(4.4, -3.6, 0.6), p(4.4, -3.6, -4.4), p(4.4, -0.2, -4.4),
+                s.hull(plate, p(4.4, -0.2, 1.6), p(4.4, -3.6, 0.6), p(4.4, -3.6, -4.4), p(4.4, -0.2, -4.4),
                         p(5.2, -0.6, 1.2), p(5.0, -3.3, 0.3), p(5.0, -3.3, -4.4), p(5.2, -0.6, -4.4));
-                s.hull(Finish.IVORY, p(0.7, 5.0, -4.3), p(5.2, 4.2, -4.3), p(5.4, 0.8, -4.3), p(0.7, 0.4, -4.3),
+                s.hull(plate, p(0.7, 5.0, -4.3), p(5.2, 4.2, -4.3), p(5.4, 0.8, -4.3), p(0.7, 0.4, -4.3),
                         p(0.9, 4.6, -5.4), p(4.6, 3.8, -5.1), p(4.8, 1.0, -5.1), p(0.9, 0.8, -5.4));
-                s.hull(Finish.IVORY, p(0.7, -0.2, -4.3), p(5.2, -0.4, -4.3), p(5.0, -3.4, -4.3), p(0.7, -4.6, -4.3),
+                s.hull(plate, p(0.7, -0.2, -4.3), p(5.2, -0.4, -4.3), p(5.0, -3.4, -4.3), p(0.7, -4.6, -4.3),
                         p(0.9, -0.5, -5.2), p(4.6, -0.7, -5.0), p(4.4, -3.1, -5.0), p(0.9, -4.1, -5.6));
             });
             // 頭頂の板と、前から後ろへ通る稜
-            s.hull(Finish.IVORY, p(-4.7, 4.5, -4.6), p(4.7, 4.5, -4.6), p(4.7, 4.5, 3.6), p(-4.7, 4.5, 3.6),
+            s.hull(plate, p(-4.7, 4.5, -4.6), p(4.7, 4.5, -4.6), p(4.7, 4.5, 3.6), p(-4.7, 4.5, 3.6),
                     p(-3.6, 5.7, -3.6), p(3.6, 5.7, -3.6), p(3.6, 5.7, 2.6), p(-3.6, 5.7, 2.6));
-            s.hull(Finish.IVORY, p(-0.9, 5.5, 3.0), p(0.9, 5.5, 3.0), p(0.9, 5.5, -4.4), p(-0.9, 5.5, -4.4),
+            s.hull(plate, p(-0.9, 5.5, 3.0), p(0.9, 5.5, 3.0), p(0.9, 5.5, -4.4), p(-0.9, 5.5, -4.4),
                     p(-0.5, 7.0, 2.0), p(0.5, 7.0, 2.0), p(0.5, 6.6, -4.6), p(-0.5, 6.6, -4.6),
                     p(0.6, 0.9, -5.9), p(-0.6, 0.9, -5.9), p(0.7, 0.9, -4.6), p(-0.7, 0.9, -4.6));
         });
@@ -175,6 +177,14 @@ final class AttirePack {
                 case STAVE -> new Tone(OWN, 1);
                 default -> NONE;
             };
+            case ATTENDANT -> (finish, color) -> switch (finish) {
+                case PLATED, ENGRAVED, IRONED, BLADE -> new Tone(PLATE, 1);
+                case MAIL -> new Tone(PLATE, 0.55);
+                case LAMELLAR, MANTLE, PALL -> new Tone(PLATE, 0.50);
+                case PLAIT, SASH, EYE -> new Tone(DYE, 1);
+                case LATTEN, CHASED, GLOOM, FRAME -> new Tone(OWN, 1);
+                default -> NONE;
+            };
             case WEAVER -> (finish, color) -> switch (finish) {
                 case COURT -> new Tone(PLATE, 0.50);
                 case CHITIN -> new Tone(PLATE, 0.52);
@@ -210,7 +220,7 @@ final class AttirePack {
         double k = 1.32;
         baker.add(new Solid("helm", List.of(
                 new Placed(KnightSculpture.of("頭", false), new Vec3(0, 0.1, 1.2), Vec3.ZERO, 1),
-                bowl(k)), Vec3.ZERO, k, true, 4));
+                bowl(k, Finish.IVORY)), Vec3.ZERO, k, true, 4));
         baker.add(new Solid("shoulders", List.of(
                 at(KnightSculpture.of("左肩", false), 8.6, 9.2, 0),
                 at(KnightSculpture.of("右肩", false), -8.6, 9.2, 0)),
@@ -230,7 +240,7 @@ final class AttirePack {
         double k = 1.30;
         baker.add(new Solid("helm", List.of(
                 new Placed(HollowGuardSculpture.of("頭"), new Vec3(0, 0, 1.1), Vec3.ZERO, 1),
-                bowl(k)), Vec3.ZERO, k, true, 4));
+                bowl(k, Finish.IVORY)), Vec3.ZERO, k, true, 4));
         for (var kind : HollowGuardSculpture.Phantom.values()) {
             String name = "blade_" + kind.name().toLowerCase(Locale.ROOT);
             if (Attire.HOLLOW_GUARD.ornaments().stream().anyMatch(o -> o.model().equals(name))) {
@@ -393,6 +403,38 @@ final class AttirePack {
         return baker;
     }
 
+    // ------------------------------------------------------------------ 追憶の近衛
+
+    private static AttireBaker attendant() {
+        AttireBaker baker = new AttireBaker(Attire.ATTENDANT.id(), palette(Attire.ATTENDANT));
+        double k = 1.46;
+        baker.add(new Solid("helm", List.of(new Placed(royal("頭"), new Vec3(0, -0.2, 0.9), Vec3.ZERO, 1),
+                bowl(k, Finish.PLATED)), Vec3.ZERO, k, true, 4));
+        baker.add(new Solid("shoulders", List.of(at(royal("左肩"), 7.5, 6.4, 0), at(royal("右肩"), -7.5, 6.4, 0)),
+                new Vec3(0, 8.0, 0), 0.80, false, 3, 0.20));
+        double length = AttendantDefinition.WAIST_CLOAK * 16;
+        baker.add(new Solid("cape", List.of(plain(royal("外套")), at(royal("外套裾"), 0, -length, 0)),
+                Vec3.ZERO, 0.66, false, 3, 0.20));
+        List<Placed> torso = List.of(plain(royal("胴")));
+        List<Placed> arm = List.of(plain(royal("右腕")));
+        List<Placed> forearm = List.of(plain(royal("右前腕")));
+        List<Placed> thigh = List.of(plain(royal("右足")));
+        List<Placed> shin = List.of(plain(royal("右すね")));
+        chest(baker, JOINT, new Band[] {band(0, 12, torso, 0, 8.2, -9.2, 0.1, 4.7, 3.1)}, new Band[] {
+                band(0, 5.5, arm, 0, -0.6, -8.4, 0, 1.8, 1.9),
+                band(5.5, 12, forearm, 0, 0.8, -8.8, 0.1, 1.9, 2.0)});
+        lower(baker, JOINT, new Band[] {band(7.5, 12, torso, 0, -2.7, -9.2, 0.1, 4.7, 3.1)},
+                new Band[] {band(0, 6, thigh, 0, -0.8, -11.4, 0.2, 2.2, 2.3),
+                        band(6, 12, shin, 0, 0.6, -9.0, 0.5, 2.1, 2.5)},
+                new Band[] {band(6.5, 12, shin, 0, -1.4, -10.6, 0.7, 2.3, 2.9)});
+        return baker;
+    }
+
+    /** 第一形態（王宮の鎧）の部位。 */
+    private static Sculpture royal(String part) {
+        return AttendantSculpture.of(part, false, AttendantDefinition.Arm.TWIN);
+    }
+
     private static Map<String, Skeleton.Placement> stance(RaidSpecies boss) {
         var phase = boss.phases().get(0);
         Map<String, Skeleton.Placement> found = new HashMap<>();
@@ -493,7 +535,8 @@ final class AttirePack {
             Attire.HOLLOW_GUARD, new String[] {"...#...", "..###..", "..###..", "..###..", ".#####.", "...#...", "...#..."},
             Attire.MAD_KING, new String[] {".......", "#..#..#", "##.#.##", "#######", "#.###.#", "#######", "......."},
             Attire.PILGRIM, new String[] {"...#...", "..###..", ".#####.", "#######", "..#.#..", "..###..", "......."},
-            Attire.WEAVER, new String[] {"#.....#", ".#.#.#.", "..###..", "#######", "..###..", ".#.#.#.", "#.....#"});
+            Attire.WEAVER, new String[] {"#.....#", ".#.#.#.", "..###..", "#######", "..###..", ".#.#.#.", "#.....#"},
+            Attire.ATTENDANT, new String[] {"#.....#", "##...##", ".#.#.#.", "..###..", "..###..", ".#...#.", "#.....#"});
 
     private static void mark(Path file, String[] rows) throws IOException {
         BufferedImage image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);

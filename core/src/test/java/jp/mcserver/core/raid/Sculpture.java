@@ -134,7 +134,39 @@ final class Sculpture {
         /** 糸をたどる星と、体を覆う糸。自ら光る。 */
         STARRY,
         /** 糸をたどる月。自ら光る。 */
-        LUNAR;
+        LUNAR,
+        /** 近衛の板金。使い込まれた明るい鋼。ここから下は近衛の素材である（{@link Armory}）。 */
+        PLATED,
+        /** 唐草を彫り込んだ鋼。 */
+        ENGRAVED,
+        /** くすんだ真鍮の縁。 */
+        LATTEN,
+        /** 唐草を彫り込んだ真鍮。 */
+        CHASED,
+        /** 鎖帷子。 */
+        MAIL,
+        /** 黒い革の小札と帯。 */
+        LAMELLAR,
+        /** 赤い組紐。 */
+        PLAIT,
+        /** 赤い帯。 */
+        SASH,
+        /** 裾の裂けた黒い外套。下の端だけが褪せている。 */
+        MANTLE,
+        /** 外套の、褪せていない上の部分。 */
+        PALL,
+        /** 煙のように裂けた、紫がかった黒い布。下へ行くほど穴が増える。 */
+        SMOKE,
+        /** 布地のままの頭巾。 */
+        COWL,
+        /** 頭巾の奥の、何も映さない暗がり。 */
+        GLOOM,
+        /** 磨いた刃。縁だけが青白い。 */
+        BLADE,
+        /** 古びて欠けた黒い鉄。斧・槌・大剣の頭に使う。 */
+        IRONED,
+        /** 大剣の樋に刻まれた文字。奥で赤く光る。 */
+        RUNE;
 
         boolean glows() {
             return this == STARRY || this == LUNAR || this == EYE || this == EDGE || this == GHOST || this == GHOST_EDGE
