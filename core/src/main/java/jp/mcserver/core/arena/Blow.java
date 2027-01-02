@@ -4,6 +4,8 @@ package jp.mcserver.core.arena;
 public final class Blow {
     public double d, ang, bkb, kbg;
     public boolean big, body;
+    /** 固める長さ（コマ）。0 ならふっとびの強さで決まる。 */
+    public int hold;
 
     Blow d(double v) {
         this.d = v;
@@ -22,6 +24,11 @@ public final class Blow {
 
     Blow kbg(double v) {
         this.kbg = v;
+        return this;
+    }
+
+    Blow hold(int v) {
+        this.hold = v;
         return this;
     }
 

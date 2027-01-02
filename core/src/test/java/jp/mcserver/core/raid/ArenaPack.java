@@ -50,8 +50,36 @@ public final class ArenaPack {
                     part -> SculptureBaker.DENSITY, part -> 1, () -> stance(KnightDefinition.boss(), 1));
             case 5 -> new Look("weaver", 3.5, WeaverSculpture::of, WeaverSculpture::density,
                     WeaverDefinition::size, () -> stance(WeaverDefinition.rig(), WeaverDefinition.idle()));
+            case 6 -> new Look("attendant", 3, ArenaPack::attendant,
+                    part -> AttendantSculpture.density(carved(part)), part -> 1, ArenaPack::attendantStance);
             default -> throw new IllegalArgumentException("知らないキャラ: " + chr);
         };
+    }
+
+    /** 近衛の武器は5種あり、闘技場では名前を分けてある。彫刻での部位の名前に戻す。 */
+    private static String carved(String part) {
+        return ArenaAttendant.armOf(part) == null ? part : part.endsWith("左") ? DuelRig.SECOND : "剣";
+    }
+
+    private static Sculpture attendant(String part) {
+        FighterType.Arm arm = ArenaAttendant.armOf(part);
+        return AttendantSculpture.of(carved(part), false,
+                arm == null ? AttendantDefinition.Arm.TWIN : ArenaAttendant.source(arm));
+    }
+
+    private static Map<String, Vec3> attendantStance() {
+        Map<String, Vec3> stance = new java.util.HashMap<>();
+        for (FighterType.Arm arm : FighterType.Arm.values()) {
+            AttendantDefinition.Arm source = ArenaAttendant.source(arm);
+            Map<String, Vec3> held = stance(AttendantDefinition.rig(false, source),
+                    AttendantDefinition.idle(false, source));
+            held.forEach(stance::putIfAbsent);
+            stance.put(ArenaAttendant.held(arm, false), held.get("剣"));
+            if (arm.paired) {
+                stance.put(ArenaAttendant.held(arm, true), held.get(DuelRig.SECOND));
+            }
+        }
+        return stance;
     }
 
     private static Map<String, Vec3> stance(RaidSpecies boss, int form) {
@@ -92,7 +120,9 @@ public final class ArenaPack {
         Look look = look(chr);
         ArenaFigure figure = ArenaFigure.of(chr);
         Map<String, Vec3> stance = look.stance.get();
-        SculptureBaker baker = new SculptureBaker("item/" + FOLDER + "/" + look.file).narrow();
+        SculptureBaker baker = new SculptureBaker("item/" + FOLDER + "/" + look.file)
+                // 横1024で足すと、まとめた絵が倍に広がる。近衛は余っている縦長の隙間へ入る幅にする
+                .narrow(chr == FighterType.ATTENDANT ? 768 : 1024);
         for (ArenaFigure.Piece piece : figure.pieces()) {
             if (ArenaFigure.PROPS.contains(piece.model())) {
                 continue;   // 玉座は飾りの側で作る
@@ -100,7 +130,7 @@ public final class ArenaPack {
             String part = piece.name();
             add(root, dispatch, baker, piece.model(), part,
                     Sculpture.afar(cell(look, part), () -> look.of.apply(part)),
-                    figure.rig.part(part).appearance().modelScale() / look.size.applyAsDouble(part),
+                    figure.modelScale(part) / look.size.applyAsDouble(part),
                     stance.get(part), thin(look.density.applyAsInt(part)));
         }
         baker.write(root.resolve("assets/minecraft/textures"));

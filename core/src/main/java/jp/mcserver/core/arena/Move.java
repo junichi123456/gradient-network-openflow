@@ -20,6 +20,14 @@ public final class Move {
     public int blinkA, blinkB;
     public String blinkMode;
     public double blinkV;
+    /** 必殺技か攻撃をもう一度押すとつながる、連撃の次の一撃。 */
+    public String chain;
+    /** 連撃の最後の一撃。出し切ると武器が次へ進む。 */
+    public boolean last;
+    /** 武器を持ち替えるコマ。0 なら持ち替えない。 */
+    public int swap;
+    /** 空中で落ちる速さの上限。0 なら抑えない。 */
+    public double soft;
 
     Move id(String v) {
         this.id = v;

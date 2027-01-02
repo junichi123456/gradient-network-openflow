@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import jp.mcserver.core.arena.Fighter;
+import jp.mcserver.core.arena.FighterType;
 import jp.mcserver.core.arena.Poses;
 import jp.mcserver.core.arena.State;
 import jp.mcserver.core.raid.ArenaFigure;
@@ -27,10 +28,13 @@ final class Body {
     /** 表示用アイテムは、描くときにモデルが半回転する。それを打ち消す。 */
     private static final Quaternionf BACK = new Quaternionf().rotateY((float) Math.PI);
     private static final int WA = 8;
+    private static final int WZ = 9;
     private static final int SPIN = 18;
     private static final int ROLL = 19;
 
     private final ArenaFigure figure;
+    /** 近いほうへ回して混ぜる角度。 */
+    private final int[] turning;
     private final Map<String, ItemDisplay> parts = new HashMap<>();
     private float[] shown;
     private float[] from;
@@ -44,6 +48,8 @@ final class Body {
 
     Body(Location origin, int chr) {
         figure = ArenaFigure.of(chr);
+        turning = chr == FighterType.ATTENDANT
+                ? new int[] {WA, SPIN, ROLL, WZ, Poses.WB, Poses.WY} : new int[] {WA, SPIN, ROLL};
         for (ArenaFigure.Piece piece : figure.pieces()) {
             parts.put(piece.name(), display(origin, piece.model()));
         }
@@ -93,7 +99,7 @@ final class Body {
             if (f.hitlag == 0) {
                 blend++;
             }
-            for (int n : new int[] {WA, SPIN, ROLL}) {
+            for (int n : turning) {
                 from[n] = (float) (to[n] + Math.IEEEremainder(from[n] - to[n], 360));
             }
             shown = Poses.mix(from, to, blend / (double) blendLength);

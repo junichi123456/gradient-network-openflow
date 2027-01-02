@@ -200,6 +200,9 @@ final class Sculpture {
 
         /** 点が塊の内側にあるか。{@code margin} だけ内側へ入っていることを求める。 */
         boolean contains(double[] p, double margin) {
+            if (distance(center, p) > radius) {
+                return false; // 間引いて閉じなくなった塊は、面だけで調べると果てしなく広い
+            }
             for (Face face : faces) {
                 if (dot(face.normal, p) - face.offset > -margin) {
                     return false;

@@ -133,7 +133,56 @@ public final class FighterType {
                 .grav(.0115)
                 .fall(.18)
                 .fast(.3),
+        new FighterType()
+                .id(6)
+                .key("attendant")
+                .name("ATTENDANT")
+                .sub("OF REMEMBRANCE")
+                .stats(new double[] {4, 5, 3.5, 2.5})
+                .len(1.5)
+                .back(.5)
+                .weight(95)
+                .run(.24)
+                .walk(.104)
+                .airs(.15)
+                .aira(.0105)
+                .jump(.352)
+                .djump(.34)
+                .grav(.0138)
+                .fall(.235)
+                .fast(.38),
     };
+
+    /** 追憶の近衛。武器ごとに技の表が変わる（{@link Fighter#kit}）。 */
+    public static final int ATTENDANT = 6;
+
+    /** 近衛の武器。この順で持ち替え、最後まで行くと双直剣へ戻る。 */
+    public enum Arm {
+        TWIN("双直剣", 1.5, .16, true),
+        SABER("双曲刀", 1.55, .16, true),
+        AXE("戦斧", 1.75, .46, false),
+        GREAT("大剣", 2.15, .26, false),
+        MAUL("大槌", 1.75, .48, false);
+
+        public final String title;
+        /** 握りから切っ先までの長さ。 */
+        public final double len;
+        /** 両手で持つときの、左手の位置（握りから柄の側へ下がる長さ）。 */
+        public final double secondGrip;
+        /** 左手にも武器を持つか。 */
+        public final boolean paired;
+
+        Arm(String title, double len, double secondGrip, boolean paired) {
+            this.title = title;
+            this.len = len;
+            this.secondGrip = secondGrip;
+            this.paired = paired;
+        }
+
+        public Arm next() {
+            return values()[(ordinal() + 1) % values().length];
+        }
+    }
 
     FighterType id(int v) {
         this.id = v;

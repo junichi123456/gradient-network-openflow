@@ -8,8 +8,8 @@ import jp.mcserver.core.arena.Fighter;
 import jp.mcserver.core.arena.FighterType;
 import jp.mcserver.core.arena.State;
 
-/** 二本足で、武器を片手に持つ体。白槍の騎士・幻影剣の騎士・覇権の狂王。 */
-final class ArenaKnight extends ArenaFigure {
+/** 二本足で、武器を片手に持つ体。白槍の騎士・幻影剣の騎士・覇権の狂王。近衛は {@link ArenaAttendant}。 */
+class ArenaKnight extends ArenaFigure {
 
     private static final String THRONE = "玉座";
 
@@ -31,7 +31,7 @@ final class ArenaKnight extends ArenaFigure {
     private double throne;
     private double tipped;
 
-    private ArenaKnight(Rig rig, double size, String weapon, FighterType type,
+    ArenaKnight(Rig rig, double size, String weapon, FighterType type,
                         double secondGrip) {
         super(rig, type);
         this.size = size;
@@ -134,19 +134,9 @@ final class ArenaKnight extends ArenaFigure {
             }
         }
 
-        // 武器。原作の握りと向きをそのまま使う
-        Skeleton.Mat4 held = weapon(p);
-        Vec3 grip = held.position();
-        Vec3 blade = held.axis(1).times(-1);
-        parts.put(weapon, held);
-        double length = weaponLength / rig.part(weapon).hitLook().scale().y();
-        double thick = Math.max(length, size * 0.8);
-        scales.put(weapon, new Vec3(thick, length, thick));
-
-        Vec3 left = new Vec3(-p[12], p[11], p[10])
-                .lerp(grip.minus(blade.times(secondGrip)), Math.max(0, Math.min(1, p[13])));
-        arm(parts, scales, "右腕", "右前腕", chest, -SHOULDER_X, torso, grip, blade);
-        arm(parts, scales, "左腕", "左前腕", chest, SHOULDER_X, torso, left, FORWARD);
+        Hands hands = hold(parts, scales, p);
+        arm(parts, scales, "右腕", "右前腕", chest, -SHOULDER_X, torso, hands.right, hands.rightFront);
+        arm(parts, scales, "左腕", "左前腕", chest, SHOULDER_X, torso, hands.left, hands.leftFront);
         foot(parts, scales, "右足", "右すね", torso, p[14], p[15]);
         foot(parts, scales, "左足", "左すね", torso, p[16], p[17]);
         cape(parts, scales, torso, at("外套"), size);
@@ -157,6 +147,28 @@ final class ArenaKnight extends ArenaFigure {
             attach(parts, scales, size);
         }
         return mirrored(parts, scales, p, face);
+    }
+
+    /** 両手の位置と、前腕の正面を向ける先。 */
+    record Hands(Vec3 right, Vec3 rightFront, Vec3 left, Vec3 leftFront) {
+    }
+
+    /** 武器を置き、それを握る手の位置を返す。原作の握りと向きをそのまま使う。 */
+    Hands hold(Map<String, Skeleton.Mat4> parts, Map<String, Vec3> scales, float[] p) {
+        Skeleton.Mat4 held = weapon(p);
+        Vec3 grip = held.position();
+        Vec3 blade = held.axis(1).times(-1);
+        parts.put(weapon, held);
+        double length = weaponLength / rig.part(weapon).hitLook().scale().y();
+        double thick = Math.max(length, size * 0.8);
+        scales.put(weapon, new Vec3(thick, length, thick));
+        return new Hands(grip, blade, free(p, grip, blade, secondGrip), FORWARD);
+    }
+
+    /** 左手の位置。両手で握るほど、柄の下の方へ寄せる。 */
+    static Vec3 free(float[] p, Vec3 grip, Vec3 blade, double secondGrip) {
+        return new Vec3(-p[12], p[11], p[10])
+                .lerp(grip.minus(blade.times(secondGrip)), Math.max(0, Math.min(1, p[13])));
     }
 
     private void arm(Map<String, Skeleton.Mat4> parts, Map<String, Vec3> scales, String upper,

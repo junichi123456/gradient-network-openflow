@@ -27,6 +27,9 @@ public final class Poses {
             KY = 17,
             SPIN = 18,
             ROLL = 19,
+            /** 左手の武器の向き。両手に武器を持つキャラだけが使う（四本足のキャラでは脚の成分）。 */
+            WB = 20,
+            WY = 21,
             N = 25;
 
     public static float[] mix(float[] a, float[] b, double t) {
@@ -72,8 +75,10 @@ public final class Poses {
     }
 
     static float[] gait(
-            int c, double ph, double amt, double lean, boolean hold) { // 走りなど、距離に応じて足を動かすもの
-        var p = copy(MoveTable.POSES[c].get("base"));
+            Fighter f, double ph, double amt, double lean, boolean hold) { // 走りなど、距離に応じて足を動かすもの
+        int c = f.chr;
+        var b = f.poses().get("base");
+        var p = copy(b);
         double s = Math.sin(ph), k = Math.cos(ph);
         p[RX] = (float) (s * .62 * amt);
         p[RY] = (float) (Math.max(0, k) * .34 * amt);
@@ -83,6 +88,7 @@ public final class Poses {
         p[HX] = (float) (.05 * amt);
         p[LEAN] = (float) lean;
         p[TW] = (float) (20 + s * 12 * amt);
+        if (c == FighterType.ATTENDANT) return armed(f.arm, b, p, s, k, amt, hold);
         p[LX] = (float) (s * .5 * amt + .1);
         p[LY] = (float) (1.02 + Math.max(0, s) * .2 * amt);
         if (c >= 2) return stately(c, p, s, k, amt);
@@ -95,6 +101,63 @@ public final class Poses {
                 p[GX] = -.35f;
                 p[GY] = (float) (1.0 + k * .03);
                 p[WA] = (float) (200 + k * 2);
+            }
+        }
+        return p;
+    }
+
+    /** 近衛の歩きと走り。武器ごとに、流す・担ぐ・引きずるを変える。 */
+    static float[] armed(
+            FighterType.Arm arm, float[] b, float[] p, double s, double k, double amt, boolean run) {
+        if (!run) { // 構えを崩さずに詰める
+            p[HY] = (float) (b[HY] + (Math.abs(s) - .5) * .05 * amt);
+            p[TW] = (float) (b[TW] + s * 8 * amt);
+            p[GY] = (float) (b[GY] + k * .03);
+            p[LY] = (float) (b[LY] - k * .03);
+            return p;
+        }
+        p[LEAN] = 30;
+        p[HD] = -14;
+        p[TW] = (float) (s * 9);
+        switch (arm) {
+            case TWIN, SABER -> { // 両の剣を翼のように後ろへ流す
+                double open = arm == FighterType.Arm.SABER ? 26 : 10;
+                p[GX] = -.3f;
+                p[GY] = (float) (1.02 + k * .03);
+                p[GZ] = .6f;
+                p[WA] = (float) (188 + k * 2);
+                p[WZ] = (float) -open;
+                p[LX] = -.3f;
+                p[LY] = (float) (1.02 - k * .03);
+                p[LZ] = -.6f;
+                p[WB] = (float) (188 - k * 2);
+                p[WY] = (float) -open;
+            }
+            case AXE -> { // 片手で引きずり、空いた腕を振る
+                p[TW] = (float) (26 + s * 8);
+                p[GX] = -.38f;
+                p[GY] = (float) (.9 + k * .03);
+                p[GZ] = .62f;
+                p[WA] = (float) (190 + k * 2);
+                p[WZ] = -8;
+                p[LX] = (float) (.5 + s * .26); // 肩の真下を通すと、肘が反対側へ跳ねる
+                p[LY] = (float) (.92 + Math.max(0, s) * .14);
+                p[LZ] = -.5f;
+            }
+            case GREAT -> { // 脇に構えて、切っ先を後ろへ
+                p[TW] = (float) (44 + s * 6);
+                p[GX] = -.16f;
+                p[GY] = (float) (1.0 + k * .03);
+                p[GZ] = .5f;
+                p[WA] = (float) (176 + k * 2);
+                p[WZ] = -6;
+            }
+            default -> { // 肩に担いだまま走る
+                p[LEAN] = 22;
+                p[TW] = (float) (b[TW] + s * 8);
+                p[GX] = (float) (b[GX] + .1);
+                p[GY] = (float) (b[GY] + k * .03);
+                p[WA] = (float) (b[WA] + 10 + k * 3);
             }
         }
         return p;
@@ -126,15 +189,15 @@ public final class Poses {
         int c = f.chr;
         if (c == 4) return ofCentaur(f);
         if (c == 5) return ofWeaver(f);
-        var A = MoveTable.POSES[c];
+        var A = f.poses();
         double s = f.sf;
         switch (f.state) {
             case State.ATTACK:
                 return eval(f.move, s);
             case State.WALK:
-                return gait(c, f.walk * 3.4, .6, 8, false);
+                return gait(f, f.walk * 3.4, .6, 8, false);
             case State.RUN:
-                return gait(c, f.walk * 2.1, 1, 22, true);
+                return gait(f, f.walk * 2.1, 1, 22, true);
             case State.CROUCH:
                 return A.get("crouch");
             case State.SQUAT:
@@ -267,12 +330,23 @@ public final class Poses {
         b.set(weaponPoint(f, p, s1));
     }
 
+    /** 左手の武器の線分。奥行きの向きは、右手と鏡合わせに書いてある。 */
+    public static void secondSeg(Fighter f, float[] p, double s0, double s1, Pt a, Pt b) {
+        float[] q = copy(p);
+        q[GX] = p[LX];
+        q[GY] = p[LY];
+        q[GZ] = p[LZ];
+        q[WA] = p[WB];
+        q[WZ] = -p[WY];
+        weaponSeg(f, q, s0, s1, a, b);
+    }
+
     static Pt weaponPoint(Fighter f, float[] p, double s) {
         double wa = p[WA] * Math.PI / 180,
                 wz = p[WZ] * Math.PI / 180,
                 sp = p[SPIN] * Math.PI / 180,
                 ro = -p[ROLL] * Math.PI / 180,
-                l = s * FighterType.ALL[f.chr].len;
+                l = s * f.length();
         double x = p[GX] + Math.cos(wa) * Math.cos(wz) * l,
                 y = p[GY] + Math.sin(wa) * l - 1.1,
                 z = p[GZ] + Math.cos(wa) * Math.sin(wz) * l,

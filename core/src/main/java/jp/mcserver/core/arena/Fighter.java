@@ -9,6 +9,8 @@ public final class Fighter {
     public Duel game;
     public int idx, chr;
     public FighterType c;
+    /** 追憶の近衛の、いまの武器。ほかのキャラでは使わない。 */
+    public FighterType.Arm arm = FighterType.Arm.TWIN;
     public double x, y, px, py, vx, vy, kx, ky, dmg, shield = 50, walk, bdx, bdy, ctr, aimA, aimV;
     public int face, rollDir, kdir = 1, face0;
     public State state = State.IDLE;
@@ -81,6 +83,29 @@ public final class Fighter {
         floatT = c.hover;
     }
 
+    /** いま使える技。近衛は武器ごとに変わる。 */
+    public Map<String, Move> kit() {
+        return chr == FighterType.ATTENDANT
+                ? MoveTable.ARM_MOVES[arm.ordinal()] : MoveTable.MOVES[chr];
+    }
+
+    /** 技以外の姿勢。 */
+    Map<String, float[]> poses() {
+        return chr == FighterType.ATTENDANT
+                ? MoveTable.ARM_POSES[arm.ordinal()] : MoveTable.POSES[chr];
+    }
+
+    /** いまの武器の、握りから切っ先までの長さ。 */
+    public double length() {
+        return chr == FighterType.ATTENDANT ? arm.len : c.len;
+    }
+
+    /** 次の武器へ持ち替える。 */
+    private void rotate() {
+        arm = arm.next();
+        emit("arm");
+    }
+
     public void enter(State st) {
         state = st;
         sf = 0;
@@ -132,7 +157,7 @@ public final class Fighter {
     /** 最小のジャンプの初速。空中Nの攻撃判定がちょうど出きる高さにする。 */
     public double hopSpeed() {
         int last = 0;
-        for (HitBox h : MoveTable.MOVES[chr].get("nair").hits) last = Math.max(last, h.b);
+        for (HitBox h : kit().get("nair").hits) last = Math.max(last, h.b);
         return (last + 4) * c.grav / 2;
     }
 
@@ -213,7 +238,7 @@ public final class Fighter {
     }
 
     public void start(String id) {
-        var m = MoveTable.MOVES[chr].get(id);
+        var m = kit().get(id);
         enter(State.ATTACK);
         move = m;
         charge = 0;
@@ -791,12 +816,26 @@ public final class Fighter {
             game.spawn(this, m.spawnKind);
         }
         if (chr == 5 && glide(m, i, s)) return;
+        if (m.soft > 0 && ground == null && vy < -m.soft) vy = -m.soft;
+        if (m.swap > 0 && s == m.swap && !fired) { // 同じコマから、次の武器の同じ技へ乗り換える
+            fired = true;
+            rotate();
+            m = move = kit().get(m.id);
+        }
+        if (m.chain != null
+                && s >= m.from
+                && (buf[Input.SPECIAL] > 0 || buf[Input.ATTACK] > 0)) {
+            buf[Input.SPECIAL] = buf[Input.ATTACK] = 0;
+            start(m.chain);
+            return;
+        }
         if (m.next != null && s >= m.from && buf[Input.ATTACK] > 0 && i.y == 0) {
             buf[Input.ATTACK] = 0;
             start(m.next);
             return;
         }
         if (s >= m.dur) {
+            if (m.last) rotate();
             if (m.up && ground == null) enter(State.HELPLESS);
             else {
                 release();
@@ -1306,6 +1345,7 @@ public final class Fighter {
         ground = null;
         jumps = 1;
         floatT = c.hover;
+        arm = FighterType.Arm.TWIN;
         sideUsed = dodgeUsed = glided = false;
         ledgeN = 0;
         pend = null;

@@ -15,7 +15,11 @@ public final class MoveTable extends MoveSyntax {
     static double[] over(double[] a, String o) {
         var r = a.clone();
         for (var p : pairs(o).entrySet()) {
-            int i = List.of(F).indexOf(p.getKey());
+            int i = switch (p.getKey()) {
+                case "wb" -> Poses.WB; // 左手の武器。両手に持つキャラだけが使う
+                case "wy" -> Poses.WY;
+                default -> List.of(F).indexOf(p.getKey());
+            };
             if (i < 0) throw new IllegalArgumentException("pose " + p.getKey());
             r[i] = num(p.getValue());
         }
@@ -69,12 +73,16 @@ public final class MoveTable extends MoveSyntax {
     }
 
     static Map<String, Move> bake(int c, Move[] set) {
+        return c == 5
+                ? bake(baseW(), airW(), false, set)
+                : c == 4 ? bake(baseC(), airC(), false, set) : bake(BaseP[c], AirP[c], false, set);
+    }
+
+    /** @param both 構えへ戻るとき、横の傾きと左手の武器も近い側へ回すか */
+    static Map<String, Move> bake(double[] base, double[] air, boolean both, Move[] set) {
         var d = new HashMap<String, Move>();
         for (var m : set) {
-            var b =
-                    c == 5
-                            ? (m.air ? airW() : baseW())
-                            : c == 4 ? (m.air ? airC() : baseC()) : m.air ? AirP[c] : BaseP[c];
+            var b = m.air ? air : base;
             var cur = b.clone();
             m.k = new Key[m.keys.length + 1];
             m.k[0] = new Key().f(0).p(floats(cur)).e("io");
@@ -85,6 +93,9 @@ public final class MoveTable extends MoveSyntax {
                     var n = b.clone();
                     n[Poses.WA] = nearest(b[Poses.WA], cur[Poses.WA]);
                     n[Poses.SPIN] = nearest(0, cur[Poses.SPIN]);
+                    if (both)
+                        for (int a : new int[] {Poses.WZ, Poses.WB, Poses.WY, Poses.ROLL})
+                            n[a] = nearest(b[a], cur[a]);
                     cur = n;
                 } else cur = over(cur, k.over);
                 m.k[i + 1] = new Key().f(k.f).p(floats(cur)).e(k.e);
@@ -102,7 +113,8 @@ public final class MoveTable extends MoveSyntax {
                 bake(2, PilgrimMoves.pilgrim()),
                 bake(3, KingMoves.king()),
                 bake(4, CentaurMoves.centaur()),
-                bake(5, WeaverMoves.weaver())
+                bake(5, WeaverMoves.weaver()),
+                null // 下で、双直剣の表を入れる
             };
 
     /* 技以外のポーズ。[騎士][名前] */
@@ -500,5 +512,26 @@ public final class MoveTable extends MoveSyntax {
 
     @SuppressWarnings("unchecked")
     public static final Map<String, float[]>[] POSES =
-            new Map[] {poses(0), poses(1), poses(2), poses(3), posesC(), posesW()};
+            new Map[] {poses(0), poses(1), poses(2), poses(3), posesC(), posesW(), null};
+
+    /** 追憶の近衛の、武器ごとの技と姿勢。 */
+    @SuppressWarnings("unchecked")
+    public static final Map<String, Move>[] ARM_MOVES = new Map[FighterType.Arm.values().length];
+
+    @SuppressWarnings("unchecked")
+    public static final Map<String, float[]>[] ARM_POSES = new Map[ARM_MOVES.length];
+
+    static {
+        for (var arm : FighterType.Arm.values()) {
+            ARM_MOVES[arm.ordinal()] =
+                    bake(
+                            over(new double[Poses.N], AttendantPoses.base(arm)),
+                            AttendantPoses.at(arm, true, ""),
+                            true,
+                            AttendantMoves.of(arm));
+            ARM_POSES[arm.ordinal()] = AttendantPoses.all(arm);
+        }
+        MOVES[FighterType.ATTENDANT] = ARM_MOVES[0];
+        POSES[FighterType.ATTENDANT] = ARM_POSES[0];
+    }
 }

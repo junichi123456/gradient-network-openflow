@@ -1,5 +1,6 @@
 package jp.mcserver.core.arena;
 
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
@@ -48,6 +49,7 @@ public final class ArenaTests {
         pick(check);
         figure(check);
         moving(check);
+        attendant(check);
         practice(check);
         framing(check);
     }
@@ -113,6 +115,9 @@ public final class ArenaTests {
         };
     }
 
+    /** 元のゲームにいたキャラの数。追憶の近衛はこちらで足したので、照合には入らない。 */
+    private static final int ORIGINAL = 6;
+
     private static void original(BiConsumer<String, Boolean> check) {
         DoubleSupplier before = Cpu.random;
         String[] endings = ENDINGS.trim().split("\\s+");
@@ -121,7 +126,7 @@ public final class ArenaTests {
         Set<String> moves = new HashSet<>();
         for (int m = 0; m < endings.length; m++) {
             Cpu.random = sequence(1000 + m * 7919L);
-            Duel duel = new Duel(m % 6, m / 6 % 6);
+            Duel duel = new Duel(m % ORIGINAL, m / ORIGINAL % ORIGINAL);
             boolean cpu = m < 72 && m % 5 != 4;
             Cpu[] ai = {new Cpu(1 + m % 9), new Cpu(1 + (m * 4 + 3) % 9)};
             DoubleSupplier r = sequence(77 + m);
@@ -151,7 +156,7 @@ public final class ArenaTests {
                 same == endings.length);
         int all = 0;
         Set<String> unseen = new java.util.TreeSet<>();
-        for (int c = 0; c < MoveTable.MOVES.length; c++) {
+        for (int c = 0; c < ORIGINAL; c++) {
             all += MoveTable.MOVES[c].size();
             for (String id : MoveTable.MOVES[c].keySet()) {
                 if (!moves.contains(c + id)) {
@@ -159,7 +164,7 @@ public final class ArenaTests {
                 }
             }
         }
-        check.accept("闘技場: 照合で全キャラの技を通っている（" + moves.size() + "/" + all + " 残り" + unseen + "）",
+        check.accept("闘技場: 照合で元からいる6人の技を通っている（" + moves.size() + "/" + all + " 残り" + unseen + "）",
                 moves.size() == all);
         check.accept("闘技場: 照合でほぼすべての状態を通っている（" + states.size() + "）",
                 states.size() >= State.values().length - 3);
@@ -378,10 +383,18 @@ public final class ArenaTests {
 
     /** 見た目の武器が、当たり判定の線とぴったり重なるか。 */
     private static void figure(BiConsumer<String, Boolean> check) {
-        for (int chr = 0; chr < FighterType.ALL.length; chr++) {
+        for (int chr = 0; chr < ORIGINAL; chr++) {
+            figure(check, chr, null, new String[] {"槍", "剣", "鈴杖", "王笏", "槍", ""}[chr]);
+        }
+        for (FighterType.Arm arm : FighterType.Arm.values()) {
+            figure(check, FighterType.ATTENDANT, arm, arm.title);
+        }
+    }
+
+    private static void figure(BiConsumer<String, Boolean> check, int chr, FighterType.Arm arm, String weapon) {
             FighterType type = FighterType.ALL[chr];
             ArenaFigure figure = ArenaFigure.of(chr);
-            String weapon = new String[] {"槍", "剣", "鈴杖", "王笏", "槍", ""}[chr];
+            boolean single = true;
             double tip = 0;
             double grip = 0;
             double low = 99;
@@ -391,7 +404,10 @@ public final class ArenaTests {
             int parts = figure.pieces().size();
             Duel duel = new Duel(chr, chr == 0 ? 1 : 0);
             Fighter f = duel.f[0];
-            for (Move move : MoveTable.MOVES[chr].values()) {
+            if (arm != null) {
+                f.arm = arm;
+            }
+            for (Move move : f.kit().values()) {
                 for (int face : new int[] {1, -1}) {
                     f.start(move.id);
                     f.x = f.y = 0;
@@ -401,13 +417,28 @@ public final class ArenaTests {
                         Pt a = new Pt();
                         Pt b = new Pt();
                         Poses.weaponSeg(f, p, 0, 1, a, b);
+                        if (arm != null) {
+                            f.sf = t;
+                            figure.step(f, p, t / 60.0);
+                        }
                         List<ArenaFigure.Placed> placed = figure.solve(p, face);
                         for (ArenaFigure.Placed at : placed) {
                             double volume = at.x().cross(at.y()).dot(at.z());
                             proper &= Math.abs(volume - 1) < 1e-6;
+                            if (arm != null && at.part().equals(weapon + "・左")) {
+                                Pt c = new Pt();
+                                Pt d = new Pt();
+                                Poses.secondSeg(f, p, 0, 1, c, d);
+                                tip = Math.max(tip, Math.hypot(at.at().x() - at.y().x() * f.length() - d.x,
+                                        at.at().y() - at.y().y() * f.length() - d.y));
+                                grip = Math.max(grip, Math.hypot(at.at().x() - c.x, at.at().y() - c.y));
+                            } else if (arm != null && Arrays.stream(FighterType.Arm.values()).anyMatch(other ->
+                                            at.part().startsWith(other.title) && other != arm)) {
+                                single &= at.scale().length() == 0; // 握っていない武器は見せない
+                            }
                             if (at.part().equals(weapon)) {
                                 // 巡礼者の杖は、切っ先が +Y で、握りより .36 先に原点がある
-                                double top = (chr == 2 ? type.len - .36 : -type.len) * type.sc;
+                                double top = (chr == 2 ? f.length() - .36 : -f.length()) * type.sc;
                                 double x = at.at().x() + at.y().x() * top;
                                 double y = at.at().y() + at.y().y() * top;
                                 double hold = chr == 2 ? .36 : 0;
@@ -420,12 +451,12 @@ public final class ArenaTests {
                     }
                 }
             }
-            float[] stand = MoveTable.POSES[chr].get("base");
+            float[] stand = f.poses().get("base");
             for (ArenaFigure.Placed at : figure.solve(stand, 1)) {
                 if (at.part().endsWith("すね") || at.part().endsWith("脛")) {
                     // 巡礼者だけは、すねの先に足の高さが残る
                     double shin = new double[] {0.6 * 0.76, 0.5 * 0.9, 12.4 / 16 * 0.72 + 0.0855,
-                            0.76 * 0.74 * 1.1, 0.75 * 0.7}[chr] * at.scale().y() / at.scale().x();
+                            0.76 * 0.74 * 1.1, 0.75 * 0.7, 0, 0.76 * 0.73}[chr] * at.scale().y() / at.scale().x();
                     low = Math.min(low, at.at().y() - at.y().y() * shin);
                 }
                 if (at.part().endsWith("脚先")) {
@@ -438,14 +469,13 @@ public final class ArenaTests {
                     gap = Math.max(gap, at.scale().y());
                 }
             }
-            String who = "闘技場: " + type.name + " ";
+            String who = "闘技場: " + type.name + (arm == null ? "" : "（" + arm.title + "）") + " ";
             check.accept(who + "の切っ先は当たり判定と重なる（ずれ " + tip + "）", tip < 1e-6);
             check.accept(who + "の握りも重なる（ずれ " + grip + "）", grip < 1e-6);
-            check.accept(who + "の部品は裏返らず、抜けもない", proper);
+            check.accept(who + "の部品は裏返らず、抜けもない", proper && single);
             check.accept(String.format("%sは地面に立つ（足裏 %.3f）", who, low), Math.abs(low) < 0.06);
             check.accept(String.format("%sの頭は原作の高さにある（%.2f）", who, high),
                     high > 1.7 && high < (chr == 4 ? 2.9 : 2.4));
-        }
     }
 
     /** CPUどうしで戦わせ、どの場面でも体が崩れないか。 */
@@ -478,7 +508,7 @@ public final class ArenaTests {
                     if (far > reach) {
                         reach = far;
                     }
-                    // 立つ・歩く・走るあいだは、部品が1コマで飛ばない。織女の脚だけは歩幅が広いぶん速い
+                    // 立つ・歩く・走るあいだは、部品が1コマで飛ばない。歩幅の広い織女と、いちばん速く走る近衛は脚も速い
                     boolean calm = f.state == State.IDLE || f.state == State.WALK || f.state == State.RUN;
                     if (calm && f.state == state && f.face == face && f.sf > 8 && before.containsKey(q.part())) {
                         double moved = q.at().minus(before.get(q.part()).at()).length();
@@ -496,9 +526,184 @@ public final class ArenaTests {
             check.accept(String.format("%sは戦っているあいだ体が崩れない（中心から最大 %.2f）", who, reach),
                     proper && reach < 5);
             check.accept(String.format("%sは立つ・走るあいだ部品が飛ばない（最大 %.2f %s）", who, jump, at),
-                    jump < (chr == 5 ? .45 : .34));
+                    jump < (chr == 5 ? .45 : chr == FighterType.ATTENDANT ? .37 : .34));
         }
         Cpu.random = usual;
+    }
+
+    /** 追憶の近衛。武器の持ち替えと、注文どおりの性能になっているか。 */
+    private static void attendant(BiConsumer<String, Boolean> check) {
+        FighterType me = FighterType.ALL[FighterType.ATTENDANT];
+        boolean fastest = true;
+        for (int c = 0; c < ORIGINAL; c++) {
+            FighterType other = FighterType.ALL[c];
+            fastest &= me.run > other.run && me.walk > other.walk && me.airs > other.airs;
+        }
+        check.accept("闘技場: 近衛は走り・歩き・空中の横移動がどれもいちばん速い", fastest);
+
+        double[] area = new double[FighterType.ALL.length];
+        for (int c = 0; c < area.length; c++) {
+            for (double far = .4; far < 16; far += .8) {
+                for (double y = 3; y > -11; y -= .8) {
+                    area[c] += returns(c, far, y) ? .64 : 0;
+                }
+            }
+        }
+        boolean second = area[4] < area[6];
+        for (int c = 0; c < ORIGINAL; c++) {
+            second &= c == 4 || area[6] < area[c];
+        }
+        check.accept(String.format("闘技場: 近衛の上必殺の復帰は、ケンタウロスの次に低い（%.0f、ケンタウロス %.0f）",
+                area[6], area[4]), second);
+
+        Duel duel = new Duel(FighterType.ATTENDANT, 0);
+        duel.free = true;
+        Fighter f = duel.f[0];
+        duel.f[1].x = duel.f[1].px = 11;
+        StringBuilder order = new StringBuilder(f.arm.title);
+        for (int n = 0; n < 5; n++) {
+            Input down = new Input();
+            down.y = -1;
+            down.k[Input.SPECIAL] = true;
+            duel.step(down, new Input());
+            for (int t = 0; t < 40; t++) {
+                duel.step(new Input(), new Input());
+            }
+            order.append('→').append(f.arm.title);
+        }
+        check.accept("闘技場: 近衛は下必殺で持ち替える " + order,
+                order.toString().equals("双直剣→双曲刀→戦斧→大剣→大槌→双直剣"));
+
+        for (FighterType.Arm arm : FighterType.Arm.values()) {
+            int steps = 1;
+            for (Move m = MoveTable.ARM_MOVES[arm.ordinal()].get("sspecial"); m.chain != null; steps++) {
+                m = MoveTable.ARM_MOVES[arm.ordinal()].get(m.chain);
+            }
+            FighterType.Arm full = combo(arm, steps, false);
+            FighterType.Arm cut = combo(arm, steps - 1, false);
+            FighterType.Arm stopped = combo(arm, steps, true);
+            check.accept("闘技場: 近衛の" + arm.title + "は" + steps + "連撃を出し切ったときだけ次へ進む（" + full.title + "）",
+                    full == arm.next() && cut == arm && stopped == arm);
+            double jump = stride(arm);
+            check.accept(String.format("闘技場: 近衛の%sは走っても部品が飛ばない（最大 %.2f）", arm.title, jump), jump < .37);
+            boolean down = true;
+            for (String id : new String[] {"nair", "fair"}) {
+                down &= spikes(arm, id);
+            }
+            check.accept("闘技場: 近衛の" + arm.title + "の空中N・空中前は真下へ叩き落とす", down);
+        }
+    }
+
+    private static boolean returns(int chr, double far, double y) {
+        for (double[] q : new double[][] {{1, 1}, {1, .6}, {.6, 1}, {.4, 1}, {0, 1}, {1, .3}, {1, 0}}) {
+            for (boolean stop : new boolean[] {false, true}) {
+                Duel duel = new Duel(chr, 0);
+                duel.free = true;
+                duel.f[1].x = 5;
+                Fighter f = duel.f[0];
+                f.x = f.px = -Stage.HALF - far;
+                f.y = f.py = y;
+                f.ground = null;
+                f.enter(State.AIR);
+                f.jumps = 0;
+                f.face = 1;
+                f.vy = -f.c.fall;
+                f.start("uspecial");
+                for (int t = 0; t < 240 && f.state != State.DEAD && f.y > -20; t++) {
+                    Input i = new Input();
+                    i.x = stop && f.x > -Stage.HALF - .5 ? 0 : q[0];
+                    i.y = f.sf < 34 ? q[1] : 0;
+                    duel.step(i, new Input());
+                    duel.ev.clear();
+                    if (f.state == State.LEDGE || f.ground != null) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 横必殺を steps 回つないだあとの武器。broken なら、最後の一撃の途中でやめさせる。 */
+    private static FighterType.Arm combo(FighterType.Arm arm, int steps, boolean broken) {
+        Duel duel = new Duel(FighterType.ATTENDANT, 0);
+        duel.free = true;
+        Fighter f = duel.f[0];
+        duel.f[1].x = duel.f[1].px = 11;
+        f.arm = arm;
+        f.start("sspecial");
+        int done = 1;
+        for (int t = 0; t < 400 && f.move != null; t++) {
+            Input i = new Input();
+            if (done < steps && f.move.chain != null && f.sf >= f.move.from) {
+                i.k[Input.SPECIAL] = true;
+            }
+            String id = f.move.id;
+            duel.step(i, new Input());
+            if (f.move != null && !f.move.id.equals(id)) {
+                done++;
+            }
+            if (broken && f.move != null && f.move.last && f.sf > 20) {
+                f.enter(State.AIR);
+                break;
+            }
+        }
+        return f.arm;
+    }
+
+    /** 走り続けたとき、部品が1コマで動く最大の距離。 */
+    private static double stride(FighterType.Arm arm) {
+        Duel duel = new Duel(FighterType.ATTENDANT, 0);
+        duel.free = true;
+        Fighter f = duel.f[0];
+        duel.f[1].x = duel.f[1].px = 40;
+        f.arm = arm;
+        f.x = f.px = -7;
+        ArenaFigure figure = ArenaFigure.of(FighterType.ATTENDANT);
+        Map<String, jp.mcserver.core.raid.Vec3> before = new java.util.HashMap<>();
+        double most = 0;
+        for (int t = 0; t < 58; t++) {
+            Input i = new Input();
+            i.x = 1;
+            i.flick = t == 0;
+            duel.step(i, new Input());
+            float[] p = Poses.of(f);
+            figure.step(f, p, t / 60.0);
+            for (ArenaFigure.Placed q : figure.solve(p, f.face)) {
+                var last = before.put(q.part(), q.at());
+                if (last != null && t > 12 && f.state == State.RUN) {
+                    most = Math.max(most, last.minus(q.at()).length());
+                }
+            }
+        }
+        return most;
+    }
+
+    private static boolean spikes(FighterType.Arm arm, String id) {
+        for (double away = .6; away < 2.4; away += .2) {
+            Duel duel = new Duel(FighterType.ATTENDANT, 0);
+            duel.free = true;
+            Fighter f = duel.f[0];
+            Fighter v = duel.f[1];
+            f.arm = arm;
+            f.x = f.px = 0;
+            f.y = f.py = v.y = v.py = 10; // 足場より上
+            v.x = v.px = away;
+            f.ground = v.ground = null;
+            f.enter(State.AIR);
+            v.enter(State.AIR);
+            f.start(id);
+            for (int t = 0; t < 30; t++) {
+                duel.step(new Input(), new Input());
+                if (v.state == State.HIT) {
+                    for (int k = 0; k < 30 && v.hitlag > 0; k++) {
+                        duel.step(new Input(), new Input());
+                    }
+                    return v.ky < -.05 && Math.abs(v.kx) < Math.abs(v.ky) * .2;
+                }
+            }
+        }
+        return false;
     }
 
     private static void practice(BiConsumer<String, Boolean> check) {

@@ -54,12 +54,12 @@ final class Bout {
     private static final int GOLD = 0xffb45a;
     private static final int VIOLET = 0x8a55ff;
     private static final int WHITE = 0xffffff;
-    private static final int[] TINT = {0x9fe0ff, VIOLET, 0x3fe0b0, 0xa55cff, 0xb48cff, 0xff4458};
+    private static final int[] TINT = {0x9fe0ff, VIOLET, 0x3fe0b0, 0xa55cff, 0xb48cff, 0xff4458, 0xffd27a};
 
     /** 武器の跡を描き始める位置（根元からの割合）。 */
-    private static final double[] TRAIL_FROM = {.45, .3, .7, .7, .55, 1};
+    private static final double[] TRAIL_FROM = {.45, .3, .7, .7, .55, 1, .35};
     /** 名札の高さ。角や光輪にかからない高さにする。 */
-    private static final float[] TAG = {2.75f, 2.75f, 2.75f, 3.5f, 3.55f, 3.25f};
+    private static final float[] TAG = {2.75f, 2.75f, 2.75f, 3.5f, 3.55f, 3.25f, 2.75f};
     private static final int TRAIL_PARTS = 3;
     /** 決着の画面は、戦いの勢いで押したボタンが当たりやすいので長めに待つ（tick）。 */
     private static final int RESULT_PAUSE = 14;
@@ -81,9 +81,10 @@ final class Bout {
     private final Location origin;
     private final Map<Proj, ItemDisplay> shots = new IdentityHashMap<>();
     private final List<ItemDisplay> spare = new ArrayList<>();
-    private final Pt[][] edge = new Pt[2][];
-    private final Move[] edgeMove = new Move[2];
-    private final int[] edgeFrame = new int[2];
+    /** 武器の線の、前のコマでの位置。後ろの2つは左手の武器のもの。 */
+    private final Pt[][] edge = new Pt[4][];
+    private final Move[] edgeMove = new Move[4];
+    private final int[] edgeFrame = new int[4];
     private Phase phase;
     private int phaseFrames;
     private double slow;
@@ -481,6 +482,13 @@ final class Bout {
     /** 武器が通った跡。当たり判定のある前後だけ描く。 */
     private void trail(int k) {
         Fighter f = duel.f[k];
+        trail(f, k, false);
+        if (f.chr == FighterType.ATTENDANT) {
+            trail(f, k + 2, true);
+        }
+    }
+
+    private void trail(Fighter f, int k, boolean second) {
         if (f.state != State.ATTACK || f.hitlag > 0) {
             if (f.state != State.ATTACK) {
                 edge[k] = null;
@@ -490,7 +498,7 @@ final class Bout {
         Move m = f.move;
         boolean live = false;
         for (HitBox h : m.hits) {
-            live |= h.t == 'w' && f.sf >= h.a - 2 && f.sf <= h.b + 1;
+            live |= h.t == 'w' && (second ? h.hand > 0 : h.hand != 1) && f.sf >= h.a - 2 && f.sf <= h.b + 1;
         }
         if (!live) {
             edge[k] = null;
@@ -498,7 +506,7 @@ final class Bout {
         }
         boolean joined = edge[k] != null && edgeMove[k] == m && f.sf > edgeFrame[k]
                 && f.sf <= edgeFrame[k] + 2;
-        int color = k == 1 && duel.f[0].chr == f.chr ? RED : TINT[f.chr];
+        int color = f.idx == 1 && duel.f[0].chr == f.chr ? RED : TINT[f.chr];
         Pt a = null;
         Pt b = null;
         // 振りは弧を描く。1コマの間も刻んで、角張らないようにする
@@ -506,8 +514,12 @@ final class Bout {
             a = new Pt();
             b = new Pt();
             double back = part / (double) TRAIL_PARTS;
-            Poses.weaponSeg(f, Poses.eval(m, f.sf - back * (f.sf - edgeFrame[k])),
-                    TRAIL_FROM[f.chr], 1.02, a, b);
+            float[] p = Poses.eval(m, f.sf - back * (f.sf - edgeFrame[k]));
+            if (second) {
+                Poses.secondSeg(f, p, TRAIL_FROM[f.chr], 1.02, a, b);
+            } else {
+                Poses.weaponSeg(f, p, TRAIL_FROM[f.chr], 1.02, a, b);
+            }
             if (joined) {
                 sparks.trail(edge[k][0].x, edge[k][0].y, edge[k][1].x, edge[k][1].y, a.x, a.y,
                         b.x, b.y, color);
@@ -657,6 +669,9 @@ final class Bout {
         Fighter f = duel.f[k];
         TextComponent.Builder out = Component.text();
         out.append(Component.text(name(k), TextColor.color(side(f))));
+        if (f.chr == FighterType.ATTENDANT) { // いま握っている武器で、使える技が変わる
+            out.append(Component.text("  " + f.arm.title, TextColor.color(TINT[f.chr])));
+        }
         if (practice == null) {
             out.append(Component.text("  " + "●".repeat(Math.max(0, f.stocks)),
                     NamedTextColor.WHITE));

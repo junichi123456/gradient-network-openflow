@@ -20,6 +20,8 @@ final class Settings {
     /** 視野の選択肢。マイクラの設定画面と同じ数字を選んでもらう。 */
     static final int[] FOV = {30, 40, 50, 60, 70, 80, 90, 100, 110};
     private static final Random RANDOM = new java.security.SecureRandom();
+    /** 人数を書いていなかったころのキャラの数。 */
+    private static final int FIRST_CAST = 6;
 
     final KeyInput keys = new KeyInput();
     final PadInput pad = new PadInput();
@@ -44,8 +46,10 @@ final class Settings {
         file = new File(folder, who + ".yml");
         yaml = YamlConfiguration.loadConfiguration(file);
         ready = yaml.getBoolean("ready");
-        chr = Math.clamp(yaml.getInt("character", 0), 0, Pick.RANDOM);
-        rival = Math.clamp(yaml.getInt("rival", 1), 0, Pick.RANDOM);
+        // 「ランダム」はキャラの番号の次なので、キャラが増えると番号がずれる。書いたときの人数も見る
+        int cast = yaml.getInt("cast", FIRST_CAST);
+        chr = chosen(yaml.getInt("character", 0), cast);
+        rival = chosen(yaml.getInt("rival", 1), cast);
         level = Math.clamp(yaml.getInt("level", 3), 1, 9);
         fov = Math.clamp(yaml.getInt("fov", 70), 30, 110);
         zoom = Math.clamp(yaml.getDouble("zoom", 1), .7, 1.5);
@@ -83,8 +87,13 @@ final class Settings {
         }
     }
 
+    private static int chosen(int saved, int cast) {
+        return saved == cast ? Pick.RANDOM : Math.clamp(saved, 0, Pick.RANDOM);
+    }
+
     void save() throws IOException {
         yaml.set("ready", ready);
+        yaml.set("cast", Pick.RANDOM);
         yaml.set("character", chr);
         yaml.set("rival", rival);
         yaml.set("level", level);

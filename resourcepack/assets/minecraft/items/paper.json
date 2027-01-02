@@ -335,7 +335,28 @@
       { "threshold": 16031, "model": { "type": "minecraft:model", "model": "arena/6031" } },
       { "threshold": 16041, "model": { "type": "minecraft:model", "model": "arena/6041" } },
       { "threshold": 16042, "model": { "type": "minecraft:model", "model": "arena/6042" } },
-      { "threshold": 16043, "model": { "type": "minecraft:model", "model": "arena/6043" } }
+      { "threshold": 16043, "model": { "type": "minecraft:model", "model": "arena/6043" } },
+      { "threshold": 17001, "model": { "type": "minecraft:model", "model": "arena/7001" } },
+      { "threshold": 17002, "model": { "type": "minecraft:model", "model": "arena/7002" } },
+      { "threshold": 17003, "model": { "type": "minecraft:model", "model": "arena/7003" } },
+      { "threshold": 17004, "model": { "type": "minecraft:model", "model": "arena/7004" } },
+      { "threshold": 17005, "model": { "type": "minecraft:model", "model": "arena/7005" } },
+      { "threshold": 17006, "model": { "type": "minecraft:model", "model": "arena/7006" } },
+      { "threshold": 17007, "model": { "type": "minecraft:model", "model": "arena/7007" } },
+      { "threshold": 17008, "model": { "type": "minecraft:model", "model": "arena/7008" } },
+      { "threshold": 17009, "model": { "type": "minecraft:model", "model": "arena/7009" } },
+      { "threshold": 17010, "model": { "type": "minecraft:model", "model": "arena/7010" } },
+      { "threshold": 17011, "model": { "type": "minecraft:model", "model": "arena/7011" } },
+      { "threshold": 17012, "model": { "type": "minecraft:model", "model": "arena/7012" } },
+      { "threshold": 17013, "model": { "type": "minecraft:model", "model": "arena/7013" } },
+      { "threshold": 17014, "model": { "type": "minecraft:model", "model": "arena/7014" } },
+      { "threshold": 17041, "model": { "type": "minecraft:model", "model": "arena/7041" } },
+      { "threshold": 17042, "model": { "type": "minecraft:model", "model": "arena/7042" } },
+      { "threshold": 17043, "model": { "type": "minecraft:model", "model": "arena/7043" } },
+      { "threshold": 17044, "model": { "type": "minecraft:model", "model": "arena/7044" } },
+      { "threshold": 17045, "model": { "type": "minecraft:model", "model": "arena/7045" } },
+      { "threshold": 17046, "model": { "type": "minecraft:model", "model": "arena/7046" } },
+      { "threshold": 17047, "model": { "type": "minecraft:model", "model": "arena/7047" } }
     ]
   }
 }

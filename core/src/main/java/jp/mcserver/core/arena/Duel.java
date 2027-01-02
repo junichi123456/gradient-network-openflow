@@ -286,7 +286,7 @@ public final class Duel {
         for (var h : v.move.hits)
             if (v.sf >= h.a && v.sf <= h.b && !h.pull) {
                 double dx = (x - v.x) * v.face,
-                        m = h.t == 'b' ? h.x1 : h.t == 'c' ? h.x + h.r + .3 : v.c.len + .7;
+                        m = h.t == 'b' ? h.x1 : h.t == 'c' ? h.x + h.r + .3 : v.length() + .7;
                 if (dx > (h.both || h.ang > 100 ? -m : -.4)
                         && dx < m
                         && Math.abs(y - v.y - 1.3) < 1.7) return true;
@@ -500,6 +500,10 @@ public final class Duel {
         v.enter(State.HIT);
         v.stun = (int) Math.floor(kb * .38) + 1;
         v.tumble = kb > 82;
+        if (h.hold > 0) { // 連撃のつなぎ。ふっとばさず、次が届くまで固める
+            v.stun = h.hold;
+            v.tumble = false;
+        }
         v.hitlag = lag;
         if (h.body) a.hitlag = lag;
         v.flip = 0;
@@ -550,9 +554,13 @@ public final class Duel {
             Pt pt = V0;
             double mul = chg;
             if (h.t == 'w') {
-                for (int n = 3; n >= 0; n--) {
+                // 両手の武器で当てる技は、4分の1コマごとに右・左の順で見る
+                for (int n = h.hand == 2 ? 7 : 3; n >= 0; n--) {
                     Pt A = new Pt(), Bq = new Pt(), q = new Pt();
-                    Poses.weaponSeg(a, Poses.eval(m, a.sf - n * .25), h.s, h.e, A, Bq);
+                    float[] at = Poses.eval(m, a.sf - (h.hand == 2 ? n / 2 : n) * .25);
+                    if (h.hand == 1 || h.hand == 2 && n % 2 == 0)
+                        Poses.secondSeg(a, at, h.s, h.e, A, Bq);
+                    else Poses.weaponSeg(a, at, h.s, h.e, A, Bq);
                     double d = body(A, Bq, v, top, q);
                     if (d < h.r + .4) {
                         ok = true;
@@ -611,6 +619,7 @@ public final class Duel {
                             .bkb(h.bkb)
                             .kbg(h.kbg)
                             .big(h.big)
+                            .hold(h.hold)
                             .body(true),
                     pt,
                     dir,

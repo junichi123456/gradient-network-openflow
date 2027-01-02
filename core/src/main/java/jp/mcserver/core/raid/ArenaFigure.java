@@ -107,6 +107,7 @@ public abstract class ArenaFigure {
             case 3 -> ArenaKnight.king(type);
             case 4 -> new ArenaCentaur(type);
             case 5 -> new ArenaWeaver(type);
+            case 6 -> new ArenaAttendant(type);
             default -> throw new IllegalArgumentException("知らないキャラ: " + chr);
         };
     }
@@ -115,8 +116,8 @@ public abstract class ArenaFigure {
     static Rig authored(Supplier<Rig> source) {
         boolean[] before = {KnightDefinition.authoredModels(), HollowGuardDefinition.authoredModels(),
                 MadKingDefinition.authoredModels(), PilgrimDefinition.authoredModels(),
-                WeaverDefinition.authoredModels()};
-        use(true, true, true, true, true);
+                WeaverDefinition.authoredModels(), AttendantDefinition.authoredModels()};
+        use(true, true, true, true, true, true);
         try {
             return source.get();
         } finally {
@@ -130,6 +131,7 @@ public abstract class ArenaFigure {
         MadKingDefinition.useAuthoredModels(authored[2]);
         PilgrimDefinition.useAuthoredModels(authored[3]);
         WeaverDefinition.useAuthoredModels(authored[4]);
+        AttendantDefinition.useAuthoredModels(authored[5]);
     }
 
     /** 表示する部品の一覧。 */
@@ -206,7 +208,7 @@ public abstract class ArenaFigure {
     // ------------------------------------------------------------ 闘技場の座標へ
 
     /** 体ごとの回転（宙返り・向き直り）。 */
-    private static Skeleton.Mat4 whole(float[] p, int side) {
+    static Skeleton.Mat4 whole(float[] p, int side) {
         return new Skeleton.Mat4().translate(0, PIVOT, 0).rotateXYZ(Math.toRadians(p[19]), 0, 0)
                 .rotateXYZ(0, Math.toRadians(p[18] * side), 0).translate(0, -PIVOT, 0);
     }
@@ -222,13 +224,17 @@ public abstract class ArenaFigure {
             Skeleton.Mat4 m = new Skeleton.Mat4(turn).mul(entry.getValue());
             String name = entry.getKey();
             Vec3 x = world(m.axis(0), face);
-            if (face < 0) {
+            Vec3 z = world(m.axis(2), face);
+            if (face < 0 && keen(name)) {
+                // 刃が片側にある武器は、厚みの軸のほうを返して、刃を振る向きに残す
+                z = z.times(-1);
+            } else if (face < 0) {
                 // 鏡写しのままでは表示できない。横の軸を返し、左右の部品を入れ替えて同じ形にする
                 x = x.times(-1);
                 name = swapped(name);
             }
             out.add(new Placed(name, world(m.position(), face).times(type.sc), x,
-                    world(m.axis(1), face), world(m.axis(2), face),
+                    world(m.axis(1), face), z,
                     scales.get(entry.getKey()).times(modelScale(name) * type.sc)));
         }
         return out;
@@ -251,7 +257,13 @@ public abstract class ArenaFigure {
         return out;
     }
 
-    private double modelScale(String name) {
+    /** 刃が片側にだけある部品か。 */
+    boolean keen(String name) {
+        return false;
+    }
+
+    /** モデルを描いたときの縮尺を戻す倍率。 */
+    double modelScale(String name) {
         return rig.partNames().contains(name) ? rig.part(name).appearance().modelScale()
                 : MadKingDefinition.PROP_MODEL_SCALE;
     }
@@ -275,13 +287,21 @@ public abstract class ArenaFigure {
 
     /** 武器の置き場所。原作の握りと向きをそのまま使う。モデルは -Y が切っ先である。 */
     static Skeleton.Mat4 weapon(float[] p) {
-        double wa = Math.toRadians(p[8]);
-        double wz = Math.toRadians(p[9]);
-        Vec3 blade = new Vec3(-Math.cos(wa) * Math.sin(wz), Math.sin(wa),
-                Math.cos(wa) * Math.cos(wz)).unit();
+        return weapon(blade(p[8], p[9]), new Vec3(-1, 0, 0), new Vec3(-p[7], p[6], p[5]));
+    }
+
+    /** 切っ先の向き。 */
+    static Vec3 blade(double wa, double wz) {
+        double a = Math.toRadians(wa);
+        double z = Math.toRadians(wz);
+        return new Vec3(-Math.cos(a) * Math.sin(z), Math.sin(a), Math.cos(a) * Math.cos(z)).unit();
+    }
+
+    /** @param thin 刃の厚みの向き */
+    static Skeleton.Mat4 weapon(Vec3 blade, Vec3 thin, Vec3 grip) {
         Vec3 up = blade.times(-1);
-        Vec3 thin = new Vec3(-1, 0, 0).perpendicularTo(up, FORWARD);
-        return Skeleton.Mat4.of(up.cross(thin), up, thin, new Vec3(-p[7], p[6], p[5]));
+        Vec3 flat = thin.perpendicularTo(up, FORWARD);
+        return Skeleton.Mat4.of(up.cross(flat), up, flat, grip);
     }
 
     /** 頭や胴に付いたまま動く飾り（王冠・襟・光輪など）を、骨格の位置へ置く。 */

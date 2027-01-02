@@ -100,6 +100,32 @@ public final class Cpu {
             O("dspecial", 0, 3, -1, 1.5, .3)
         },
     };
+    /** 追憶の近衛。武器ごとに間合いが違う。 */
+    static final Option[][] ARMS = {
+        armed(0, 2.7, 3, 3.3, 3.5, 3.3),
+        armed(0, 2.6, 2.8, 3.5, 3.6, 3.3),
+        armed(0, 2.9, 3.1, 3.5, 3.8, 3.5),
+        armed(0, 3.5, 3.5, 4.6, 4.4, 4.2),
+        armed(0, 2.7, 3.1, 2.9, 3.9, 3.3)
+    };
+
+    private static Option[] armed(
+            double near, double jab, double tilt, double smash, double combo, double rift) {
+        return new Option[] {
+            O("jab", near, jab, -.8, 1.2, 2),
+            O("ftilt", .4, tilt, -.8, 1.4, 2.6),
+            O("utilt", -1.3, 1.8, .5, 3.2, 2),
+            O("dtilt", .3, jab, -1, .5, 1.8),
+            O("fsmash", .8, smash, -.8, 1.3, 1.3),
+            O("usmash", -1.6, 1.8, .7, 4, 1.5),
+            O("dsmash", -2.5, 2.5, -.8, .7, 1),
+            O("grab", 0, 1.5, -.5, .6, 2),
+            O("sspecial", .5, combo, -.6, .9, 3),
+            O("nspecial", rift - .9, rift + .9, -.6, 1.2, .9),
+            O("dspecial", 6, 20, -6, 8, .5)
+        };
+    }
+
     static final Option[] A = {
         O("nair", -1.6, 2.2, -1.3, 1.8, 2),
         O("fair", .4, 3, -1, 1.2, 3),
@@ -335,6 +361,10 @@ public final class Cpu {
             if (Calc.sgn(dx) != me.face && adx > .5) i.x = Calc.sgn(dx);
             return i;
         } // 投げる前なら振り向く
+        if (S == State.ATTACK && me.move.chain != null) { // 連撃。当たっているか、まだ届くなら出し切る
+            i.k[Input.SPECIAL] = me.sf > 5 && n % 4 == 0 && op0.state != State.SHIELD && (op0.state == State.HIT || adx < 3.2);
+            return i;
+        }
         if (S == State.ATTACK && me.move.next != null && me.sf > 7 && adx < 3.4) {
             i.k[Input.ATTACK] = n % 5 == 0;
             return i;
@@ -402,7 +432,12 @@ public final class Cpu {
                     fx = (dx + op.vx * lead) * me.face,
                     y = dy + op.vy * lead * .6;
             var list = new ArrayList<Option>();
-            for (var m : me.ground != null ? G[me.chr] : A) {
+            for (var m :
+                    me.ground == null
+                            ? A
+                            : me.chr == FighterType.ATTENDANT ? ARMS[me.arm.ordinal()] : G[me.chr]) {
+                // 近衛の持ち替えは、離れているときにたまに。そのあいだは無防備になる
+                if ("dspecial".equals(m.id) && me.chr == FighterType.ATTENDANT && g.t / 60 % 12 != 5 + me.idx) continue;
                 double f =
                         me.ground != null
                                         && !("utilt".equals(m.id)
@@ -466,7 +501,7 @@ public final class Cpu {
         else if (Calc.sign(dx) != me.face && adx > .3) i.x = Calc.sgn(dx) * .3;
         if (n % 50 == 0) {
             gap = R() < .25 + .4 * sk ? 1.2 + R() * 1.4 : 2.6 + R() * 2.4;
-            if (me.chr >= 2 && me.chr != 5) gap += gap > 2.6 ? 2.4 : .4;
+            if (me.chr >= 2 && me.chr <= 4) gap += gap > 2.6 ? 2.4 : .4;
         }
         if (me.ground != Stage.MAIN && dy < -1.5 && R() < .1) {
             i.y = -1;

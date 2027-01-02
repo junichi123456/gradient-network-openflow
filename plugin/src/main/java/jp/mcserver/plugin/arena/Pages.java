@@ -18,7 +18,7 @@ final class Pages {
     private static final String[] BUTTONS = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "BACK",
             "START", "L3", "R3"};
     private static final String[] JAPANESE = {"白槍の騎士", "幻影剣の騎士", "不帰の巡礼者", "覇権の狂王",
-            "反骨裂きの騎士", "綻びの織女"};
+            "反骨裂きの騎士", "綻びの織女", "追憶の近衛"};
 
     private Pages() {
     }

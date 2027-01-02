@@ -61,6 +61,12 @@ class MoveSyntax {
                 case "tip":
                     h.tip = num(p.getValue());
                     break;
+                case "hand":
+                    h.hand = (int) num(p.getValue());
+                    break;
+                case "hold":
+                    h.hold = (int) num(p.getValue());
+                    break;
                 case "big":
                     h.big = true;
                     break;
@@ -174,6 +180,18 @@ class MoveSyntax {
                     break;
                 case "from":
                     m.from = (int) num(v);
+                    break;
+                case "chain":
+                    m.chain = v;
+                    break;
+                case "last":
+                    m.last = true;
+                    break;
+                case "swap":
+                    m.swap = (int) num(v);
+                    break;
+                case "soft":
+                    m.soft = num(v);
                     break;
                 case "slide":
                     m.slide = num(v);

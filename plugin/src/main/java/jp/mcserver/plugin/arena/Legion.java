@@ -6,6 +6,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import jp.mcserver.core.arena.Duel;
 import jp.mcserver.core.arena.Ev;
 import jp.mcserver.core.arena.Fighter;
+import jp.mcserver.core.arena.FighterType;
 import jp.mcserver.core.arena.HitBox;
 import jp.mcserver.core.arena.Poses;
 import jp.mcserver.core.arena.Proj;
@@ -35,6 +36,7 @@ final class Legion {
     private static final int KING = 3;
     private static final int CENTAUR = 4;
     private static final int WEAVER = 5;
+    private static final int ATTENDANT = FighterType.ATTENDANT;
 
     private static final int WHITE = 0xffffff;
     private static final int GOLD = 0xffc060;
@@ -119,6 +121,7 @@ final class Legion {
         return switch (f.chr) {
             case PILGRIM -> second ? 0xff6a40 : 0x2fc79a;
             case WEAVER -> second ? 0x6f9cff : 0xff3448;
+            case ATTENDANT -> second ? 0xff6a50 : 0xffd27a;
             default -> second ? 0xff4458 : 0x7a5cff;
         };
     }
@@ -175,7 +178,8 @@ final class Legion {
         Fighter f = e.f;
         double x = e.x;
         double y = e.y;
-        if (f != null && f.chr == CENTAUR && centaur(e) || f != null && f.chr == WEAVER && weaver(e)) {
+        if (f != null && f.chr == CENTAUR && centaur(e) || f != null && f.chr == WEAVER && weaver(e)
+                || f != null && f.chr == ATTENDANT && attendant(e)) {
             return true;
         }
         switch (e.t) {
@@ -279,6 +283,64 @@ final class Legion {
             }
         }
         return true;
+    }
+
+    private boolean attendant(Ev e) {
+        Fighter f = e.f;
+        switch (e.t) {
+            case "swing" -> { } // 連撃は1つの技で何度も振る。音は当たる直前に鳴らす
+            case "arm" -> {
+                hand.sound("sent", f.x);
+                sparks.ring(f.x + f.face * .3, f.y + 1.7, hue(f), 1.3, 14);
+                sparks.flash(f.x + f.face * .3, f.y + 1.7, WHITE, .9, 10);
+            }
+            case "armor" -> {
+                hand.sound("block0", e.x);
+                sparks.flash(e.x, e.y, WHITE, 1.1, 10);
+            }
+            case "spawn" -> {
+                hand.sound("circle", e.x);
+                HitBox cut = f.move.hits[0];
+                sparks.gather(f.x + f.face * cut.x, f.y + cut.y, hue(f), 1.3, Math.max(4, cut.a - f.sf));
+            }
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void attendantMove(Fighter f) {
+        HitBox[] hits = f.move.hits;
+        for (int n = 0; n < hits.length; n++) {
+            boolean fresh = n == 0 || hits[n].a != hits[n - 1].a;
+            if (fresh && f.sf == Math.max(1, hits[n].a - 2)) {
+                hand.sound(f.move.id.endsWith("smash") || f.move.last || !f.arm.paired ? "swing1" : "swing0", f.x);
+            }
+        }
+        if (f.move.id.equals("nspecial") && f.sf == hits[0].a) { // 空間の裂け目
+            double x = f.x + f.face * hits[0].x;
+            double y = f.y + hits[0].y;
+            hand.sound("blink", x);
+            sparks.beam(x - 1.1, y + 1, -.74, .5, 3, hue(f), 16);
+            sparks.beam(x - 1.1, y - 1, .74, .5, 3, WHITE, 13);
+            sparks.ring(x, y, hue(f), 1.7, 16);
+            sparks.flash(x, y, WHITE, 1.2, 10);
+        }
+        if (f.move.last && hits.length > 0 && f.sf == hits[hits.length - 1].a) {
+            sparks.ring(f.x + f.face * 1.3, f.y + 1.2, hue(f), 1.9, 16);
+            if (f.ground != null && !f.arm.paired) {
+                hand.dust(f.x + f.face * 1.3, f.y, 10);
+                hand.shake(.16);
+            }
+        }
+        if (f.arm == FighterType.Arm.MAUL && f.ground != null
+                && hits.length > 0 && f.sf == hits[hits.length - 1].b
+                && (f.move.id.equals("fsmash") || f.move.id.equals("dsmash"))) {
+            hand.sound("stone", f.x);
+            hand.dust(f.x + f.face * (f.move.id.equals("dsmash") ? 0 : 1.7), f.y, 16);
+            hand.shake(.26);
+        }
     }
 
     private boolean centaur(Ev e) {
@@ -393,6 +455,7 @@ final class Legion {
                     case PILGRIM -> pilgrimMove(f);
                     case KING -> kingMove(f);
                     case CENTAUR -> centaurMove(f);
+                    case ATTENDANT -> attendantMove(f);
                     default -> weaverMove(f);
                 }
             }
