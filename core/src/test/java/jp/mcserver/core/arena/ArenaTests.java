@@ -25,17 +25,20 @@ public final class ArenaTests {
      * ふつうの入力では出にくい、走りながらの攻撃を多く含む。
      *
      * <p>不帰の巡礼者の通常Bは元のゲームより弱めてある（§28.3）。元のゲームにも同じ変更を入れて取り直した。
+     * 横必殺を地上で続けて出せるようにした変更も、同じように元のゲームへ入れて取り直した。
+     * そのうち18試合めだけは、間合いがちょうど境目（0.8）に来たコマで小数の丸めの差（1000兆分の1）が
+     * CPU の技選びを分けるため、こちらの結末を書いてある。そこまでの3470コマは一致している。
      */
     private static final String ENDINGS = """
-            13356k1 6003k1 6644k1 7691k1 4407k1 7274k0 6524k0 7014k0 7048k1 12463k0 6808k1 7914k0
-            7708k1 7749k0 10305k0 4608k0 7389k0 8876k0 8468k1 5457k1 11119k1 7908k0 9839k0 9232k0
-            6160k1 6869k0 9157k1 5845k1 6755k1 14843k0 6275k1 7175k1 8280k1 5281k0 5676k1 4605k1
-            9620k1 4845k1 13668k1 10954k1 6384k0 10459k0 8242k0 5477k0 12063k1 7163k1 7242k1 11530k1
-            7114k1 13908k0 8167k0 4161k0 5111k0 5950k0 11017k1 4853k1 6744k1 6540k1 6819k0 11316k1
-            6078k0 7479k0 6256k1 7243k1 7069k1 8949k1 6350k1 7315k0 7451k1 13067k0 5882k0 6716k1
-            4478k0 5691k0 3363k0 4762k0 5577k0 3870k1 4568k0 4208k0 5505k0 6218k0 4541k1 4274k0
+            10724k0 6792k1 10029k1 8971k0 4407k1 9640k1 6121k0 7014k0 7874k1 11837k0 7020k0 7914k0
+            7542k0 7001k0 10271k0 3731k0 6348k0 8393k1 7540k1 13042k1 8963k1 8932k1 9686k0 9100k0
+            6793k1 8320k0 5331k1 5398k1 6839k1 7907k1 6275k1 6625k0 3946k1 5168k0 5676k1 4605k1
+            15271k1 5022k1 13386k1 5492k0 5618k0 10533k1 9036k0 7695k0 13621k0 7632k1 9169k1 9910k0
+            6854k1 8277k1 8005k0 6768k0 5904k0 8455k0 9027k1 5014k1 7976k1 10423k1 6845k0 12195k0
+            4905k0 5818k0 7960k0 8285k1 7069k1 7127k0 6350k1 8073k0 8477k1 14924k0 4505k0 6716k1
+            4478k0 5691k0 3649k0 4762k0 5577k0 3870k1 4568k0 4208k0 5505k0 6218k0 4541k1 4274k0
             5128k1 5647k1 5621k1 7693k0 5268k0 5693k1 4831k1 5571k1 8012k1 8810k1 5888k1 5770k1
-            3214k1 3338k0 4108k0 4192k0 3729k1 3610k0 4904k1 5983k0 5675k0 5222k0 5831k0 5579k1
+            3214k1 3338k0 4108k0 4192k0 3729k1 3610k0 4904k1 5983k0 5675k0 5222k0 6145k0 5579k1
             """;
 
     private ArenaTests() {
@@ -46,6 +49,7 @@ public final class ArenaTests {
         keys(check);
         pad(check);
         controls(check);
+        again(check);
         soul(check);
         pick(check);
         figure(check);
@@ -383,6 +387,58 @@ public final class ArenaTests {
     }
 
     /** 見た目の武器が、当たり判定の線とぴったり重なるか。 */
+    /** 横必殺は、地上では何度でも続けて出せる。1回だけなのは空中にいるあいだである。 */
+    private static void again(BiConsumer<String, Boolean> check) {
+        for (int chr = 0; chr <= FighterType.ATTENDANT; chr++) {
+            for (FighterType.Arm arm : chr == FighterType.ATTENDANT ? FighterType.Arm.values()
+                    : new FighterType.Arm[] {FighterType.Arm.TWIN}) {
+                String who = "闘技場: " + FighterType.ALL[chr].name
+                        + (chr == FighterType.ATTENDANT ? "（" + arm + "）" : "") + " ";
+                check.accept(who + "横必殺を、跳ばずに続けて3回出せる", repeats(chr, arm, false) == 3);
+                // 織女の横必殺は移動しないので、空中でも回数の制限がない
+                check.accept(who + "横必殺は、空中では着地まで" + (chr == 5 ? "何度でも出せる" : "1回だけ"),
+                        chr == 5 ? repeats(chr, arm, true) > 1 : repeats(chr, arm, true) == 1);
+            }
+        }
+    }
+
+    /** 動けるようになるたびに横必殺を押し、出た回数を数える。最大3回。 */
+    private static int repeats(int chr, FighterType.Arm arm, boolean air) {
+        Duel duel = new Duel(chr, 0);
+        duel.free = true;
+        Fighter f = duel.f[0];
+        duel.f[1].x = duel.f[1].px = 11;
+        f.arm = arm;
+        if (air) {
+            f.ground = null;
+            f.enter(State.AIR);
+        }
+        int count = 0;
+        boolean pressed = false;
+        for (int t = 0; t < 1200 && count < 3; t++) {
+            if (air) {   // 着地も場外もさせない
+                f.y = f.py = 8;
+                f.x = f.px = 0;
+            }
+            Input i = new Input();
+            if (f.move == null && !pressed) {
+                i.x = f.x > 0 ? -1 : 1;
+                i.k[Input.SPECIAL] = true;
+            }
+            pressed = i.k[Input.SPECIAL];
+            boolean idle = f.move == null;
+            duel.step(i, new Input());
+            duel.ev.clear();
+            if (idle && f.move != null && f.move.id.equals("sspecial")) {
+                count++;
+            }
+            if (!air && f.ground == null) {
+                return -1;
+            }
+        }
+        return count;
+    }
+
     private static void figure(BiConsumer<String, Boolean> check) {
         for (int chr = 0; chr < ORIGINAL; chr++) {
             figure(check, chr, null, new String[] {"槍", "剣", "鈴杖", "王笏", "槍", ""}[chr]);

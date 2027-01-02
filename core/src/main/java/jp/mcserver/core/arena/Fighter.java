@@ -249,7 +249,7 @@ public final class Fighter {
         hitIds = 0;
         fired = false;
         landed = false;
-        if (m.once) sideUsed = true;
+        if (m.once) sideUsed = ground == null; // 1回だけなのは空中。地上では着地を待たずに続けて出せる
         fromGround = ground != null;
         emit("swing").m = m;
     }
@@ -266,7 +266,7 @@ public final class Fighter {
             return true;
         }
         if (Math.abs(x) > .4) {
-            if (sideUsed) return false;
+            if (sideUsed && ground == null) return false;
             face = Calc.sgn(x);
             start("sspecial");
             return true;
