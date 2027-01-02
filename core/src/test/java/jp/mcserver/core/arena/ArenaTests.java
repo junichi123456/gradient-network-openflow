@@ -533,6 +533,11 @@ public final class ArenaTests {
 
     /** 追憶の近衛。武器の持ち替えと、注文どおりの性能になっているか。 */
     private static void attendant(BiConsumer<String, Boolean> check) {
+        for (boolean run : new boolean[] {false, true}) {
+            double back = shiver(5, run);
+            check.accept(String.format("闘技場: 織女は%sも全身が震えて見えない（1枚ごとに逆へ動く部品 %.1f%%）",
+                    run ? "走って" : "歩いて", back * 100), back < .05);
+        }
         FighterType me = FighterType.ALL[FighterType.ATTENDANT];
         boolean fastest = true;
         for (int c = 0; c < ORIGINAL; c++) {
@@ -649,6 +654,54 @@ public final class ArenaTests {
             }
         }
         return f.arm;
+    }
+
+    /**
+     * 歩き続けたとき、画面へ送る絵（3コマに1枚）の1枚ごとに、動きが逆へ返る部品の割合。
+     * 歩調が速すぎると、送る回数が足りずに震えて見える。
+     */
+    private static double shiver(int chr, boolean run) {
+        Duel duel = new Duel(chr, 0);
+        duel.free = true;
+        Fighter f = duel.f[0];
+        duel.f[1].x = duel.f[1].px = 40;
+        ArenaFigure figure = ArenaFigure.of(chr);
+        Map<String, jp.mcserver.core.raid.Vec3[]> past = new java.util.HashMap<>();
+        int back = 0;
+        int all = 0;
+        for (int t = 0; t < 200; t++) {
+            Input i = new Input();
+            i.x = run ? 1 : .6;
+            i.flick = run && t == 0;
+            duel.step(i, new Input());
+            if (f.x > 5) {
+                f.x -= 10;
+                f.px -= 10;
+            }
+            float[] p = Poses.of(f);
+            figure.step(f, p, t / 60.0);
+            if (t < 20 || t % 3 != 0) {
+                continue;
+            }
+            for (ArenaFigure.Placed q : figure.solve(p, f.face)) {
+                var at = q.at().plus(q.y().times(-.6));
+                var o = past.computeIfAbsent(q.part(), k -> new jp.mcserver.core.raid.Vec3[3]);
+                if (o[0] != null) {
+                    var a = o[1].minus(o[0]);
+                    var b = o[2].minus(o[1]);
+                    var c = at.minus(o[2]);
+                    all++;
+                    if (a.dot(b) < 0 && b.dot(c) < 0
+                            && Math.min(a.length(), Math.min(b.length(), c.length())) > .005) {
+                        back++;
+                    }
+                }
+                o[0] = o[1];
+                o[1] = o[2];
+                o[2] = at;
+            }
+        }
+        return back / (double) all;
     }
 
     /** 走り続けたとき、部品が1コマで動く最大の距離。 */

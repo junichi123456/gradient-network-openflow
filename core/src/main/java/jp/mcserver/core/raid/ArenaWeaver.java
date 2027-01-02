@@ -71,13 +71,13 @@ final class ArenaWeaver extends ArenaFigure {
         Eminence skill = f.state == State.ATTACK ? skill(f) : null;
         if (f.state == State.WALK) {
             now = "歩み";
-            next = gait(f.walk / 1.35, 1.35);
+            next = gait(f.walk / 2.8, 2.1);
         } else if (f.state == State.RUN) {
             now = "走り";
-            next = gait(f.walk / 2.0, 2.0);
+            next = gait(f.walk / 5.0, 2.7);
         } else if (f.state == State.ROLL || f.state == State.STEP) {
             now = "走り";
-            next = gait(f.sf * 0.7 / WeaverDefinition.WALK_TICKS, 2.0);
+            next = gait(f.sf * 0.5 / WeaverDefinition.WALK_TICKS, 2.7);
         } else if (f.state == State.BREAK || f.state == State.LOSE) {
             now = "露わ";
             next = at(WeaverDefinition::baring, 14 + 4 * Math.sin(time * 1.6));
@@ -107,7 +107,13 @@ final class ArenaWeaver extends ArenaFigure {
         gold = Math.max(-34, Math.min(38, gold + goldV));
     }
 
-    /** 歩み。1巡で進む距離に速さを合わせ、床の脚先が滑らないようにする。 */
+    /**
+     * 歩み。画面へは1秒に20回しか送れないので、1巡を1秒に2回ほどに抑える。体の上下はその倍の
+     * 速さで揺れるため、これより速いと1回ごとに逆へ動き、全身が震えて見える。
+     *
+     * @param turns    何巡したか
+     * @param distance 脚の振り幅。1巡で進む距離に換算したもの。走りでは進む距離より短く、脚先は滑る
+     */
     private static WeaverPose gait(double turns, double distance) {
         int size = WeaverDefinition.WALK_TICKS;
         double speed = distance / SIZE * 20 / size;
