@@ -1,5 +1,6 @@
 package jp.mcserver.core.arena;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -546,20 +547,20 @@ public final class ArenaTests {
         }
         check.accept("闘技場: 近衛は走り・歩き・空中の横移動がどれもいちばん速い", fastest);
 
-        double[] area = new double[FighterType.ALL.length];
+        double[] area = new double[ORIGINAL];
         for (int c = 0; c < area.length; c++) {
-            for (double far = .4; far < 16; far += .8) {
-                for (double y = 3; y > -11; y -= .8) {
-                    area[c] += returns(c, far, y) ? .64 : 0;
-                }
+            area[c] = reach(c, FighterType.Arm.TWIN);
+        }
+        for (FighterType.Arm arm : FighterType.Arm.values()) {
+            double own = reach(FighterType.ATTENDANT, arm);
+            boolean second = area[4] < own;
+            for (int c = 0; c < ORIGINAL; c++) {
+                second &= c == 4 || own < area[c];
             }
+            check.accept(String.format("闘技場: 近衛の%sの上必殺の復帰は、ケンタウロスの次に低い（%.0f、ケンタウロス %.0f）",
+                    arm.title, own, area[4]), second);
         }
-        boolean second = area[4] < area[6];
-        for (int c = 0; c < ORIGINAL; c++) {
-            second &= c == 4 || area[6] < area[c];
-        }
-        check.accept(String.format("闘技場: 近衛の上必殺の復帰は、ケンタウロスの次に低い（%.0f、ケンタウロス %.0f）",
-                area[6], area[4]), second);
+        rivals(check);
 
         Duel duel = new Duel(FighterType.ATTENDANT, 0);
         duel.free = true;
@@ -599,13 +600,190 @@ public final class ArenaTests {
         }
     }
 
-    private static boolean returns(int chr, double far, double y) {
+    /** 近衛の、武器ごとに決めた強さ。 */
+    private static void rivals(BiConsumer<String, Boolean> check) {
+        int[] total = {15, 20};
+        int[] count = {6, 5, 3, 5, 3};
+        for (FighterType.Arm arm : FighterType.Arm.values()) {
+            double[] q = flurry(arm);
+            boolean full = (int) q[1] == count[arm.ordinal()];
+            check.accept(String.format("闘技場: 近衛の%sの横必殺は%d段、全部当てて%.1f%%", arm.title, (int) q[1], q[0]),
+                    full && (arm.ordinal() > 1 || Math.abs(q[0] - total[arm.ordinal()]) < .05));
+        }
+
+        boolean above = true;
+        for (int c = 0; c < FighterType.ALL.length; c++) {
+            for (double dmg : new double[] {0, 60, 150}) {
+                for (int lean = -1; lean <= 1; lean++) {
+                    above &= slammed(c, dmg, lean);
+                }
+            }
+        }
+        check.accept("闘技場: 双直剣の下投げは真上へ跳ね返し、ダメージや入力によらず上強がつながる", above);
+
+        for (FighterType.Arm arm : new FighterType.Arm[] {FighterType.Arm.TWIN, FighterType.Arm.SABER}) {
+            Duel duel = facing(arm, 1.4, 50);
+            duel.f[0].start("nspecial");
+            double harm = 0;
+            for (int t = 0; t < 26; t++) { // 当たったときに止まる6コマを含む
+                harm += struck(duel, new Input()).stream().mapToDouble(e -> e.d).sum();
+            }
+            check.accept("闘技場: 近衛の" + arm.title + "の通常必殺は4ダメージですばやく終わる",
+                    harm == 4 && duel.f[0].move == null);
+        }
+        for (FighterType.Arm arm : new FighterType.Arm[] {FighterType.Arm.AXE, FighterType.Arm.GREAT, FighterType.Arm.MAUL}) {
+            Ev tap = heavy(arm, 2.2, 0);
+            Ev most = heavy(arm, 2.2, 300);
+            Ev haft = heavy(arm, .8, 0);
+            check.accept("闘技場: 近衛の" + arm.title + "の溜めは、最大のまま待ててから当たる", tap != null && most != null);
+            check.accept("闘技場: 近衛の" + arm.title + "の柄は3分の1のダメージで真上へ飛ばす",
+                    Math.abs(haft.d * 3 - tap.d) < .01 && haft.ang == 90);
+            if (arm == FighterType.Arm.AXE) {
+                check.accept("闘技場: 戦斧の最大溜めはダメージ1.5倍", Math.abs(most.d / tap.d - 1.5) < .001);
+            }
+            if (arm == FighterType.Arm.MAUL) {
+                check.accept("闘技場: 大槌の最大溜めはふっとび率1.2倍",
+                        most.d == tap.d && Math.abs(most.kb / tap.kb - 1.2) < .001);
+            }
+            Duel duel = facing(arm, 9, 0);
+            Fighter f = duel.f[0];
+            f.start("uspecial");
+            double slant = 0;
+            for (int t = 0; t < 26; t++) {
+                Input i = new Input();
+                i.x = 1;
+                double x = f.x;
+                double y = f.y;
+                duel.step(i, new Input());
+                if (f.sf > 17 && f.sf < 25) {
+                    slant = Math.max(slant, Math.atan2(f.x - x, f.y - y) / Calc.DEG);
+                }
+            }
+            check.accept(String.format("闘技場: 近衛の%sの上必殺は45度まで傾く（%.0f度）", arm.title, slant),
+                    slant > 40 && slant < 46);
+        }
+
+        boolean[] stands = new boolean[2];
+        for (int late = 0; late < 2; late++) {
+            Duel duel = facing(FighterType.Arm.GREAT, 1.5, 0);
+            for (int t = 0; t < 75; t++) {
+                if (t == (late == 0 ? 30 : 48)) {
+                    duel.f[1].start("ftilt");
+                }
+                struck(duel, hold(late == 0 || t < 50));
+            }
+            stands[late] = duel.f[0].state != State.HIT && duel.f[0].dmg > 0 && duel.f[0].move != null;
+        }
+        check.accept("闘技場: 大剣は溜めているあいだだけ、受けても止まらない", stands[0] && !stands[1]);
+    }
+
+    private static Input hold(boolean special) {
+        Input i = new Input();
+        i.k[Input.SPECIAL] = special;
+        return i;
+    }
+
+    private static Duel facing(FighterType.Arm arm, double gap, double dmg) {
+        Duel duel = new Duel(FighterType.ATTENDANT, 0);
+        duel.free = true;
+        duel.f[0].arm = arm;
+        duel.f[0].x = duel.f[0].px = 0;
+        duel.f[1].x = duel.f[1].px = gap;
+        duel.f[1].dmg = dmg;
+        return duel;
+    }
+
+    /** 1コマ進め、近衛が当てた攻撃を返す。 */
+    private static List<Ev> struck(Duel duel, Input i) {
+        duel.step(i, new Input());
+        List<Ev> out = new ArrayList<>();
+        for (Ev e : duel.ev) {
+            if (e.t.equals("hit") && e.a == duel.f[0]) {
+                out.add(e);
+            }
+        }
+        duel.ev.clear();
+        return out;
+    }
+
+    /** 横必殺を出し切ったときの、ダメージの合計と段の数。 */
+    private static double[] flurry(FighterType.Arm arm) {
+        Duel duel = facing(arm, 1.8, 0);
+        Fighter f = duel.f[0];
+        f.start("sspecial");
+        double steps = 1;
+        for (int t = 0; t < 400 && f.move != null; t++) {
+            Move m = f.move;
+            struck(duel, hold(m.chain != null && f.sf >= m.from));
+            steps += f.move != null && f.move != m ? 1 : 0;
+        }
+        return new double[] {duel.f[1].dmg, steps};
+    }
+
+    /** 下投げから、動けるようになってすぐの上強が当たるか。 */
+    private static boolean slammed(int chr, double dmg, int lean) {
+        Duel duel = new Duel(FighterType.ATTENDANT, chr);
+        duel.free = true;
+        Fighter f = duel.f[0];
+        Fighter v = duel.f[1];
+        f.x = f.px = 0;
+        v.x = v.px = 1.15;
+        v.dmg = dmg;
+        f.enter(State.GRAB);
+        boolean thrown = false;
+        for (int t = 0; t < 120; t++) {
+            Input i = new Input();
+            Input o = new Input();
+            i.y = f.state == State.HOLD ? -1 : 0;
+            thrown |= f.state == State.THROW;
+            if (thrown && f.state == State.IDLE) {
+                i.y = 1;
+                i.k[Input.ATTACK] = true;
+            }
+            o.x = v.state == State.HELD || v.state == State.HIT ? lean : 0;
+            boolean bound = v.state == State.HIT;
+            duel.step(i, o);
+            for (Ev e : duel.ev) {
+                if (e.t.equals("hit") && e.a == f && f.move != null && f.move.id.equals("utilt")) {
+                    return bound;
+                }
+            }
+            duel.ev.clear();
+        }
+        return false;
+    }
+
+    /** 両手武器の通常必殺を hold コマ溜めて放ち、最初に当たった一撃。 */
+    private static Ev heavy(FighterType.Arm arm, double gap, int hold) {
+        Duel duel = facing(arm, gap, 60);
+        for (int t = 0; t < 420; t++) {
+            List<Ev> hit = struck(duel, hold(t < 3 || t < hold));
+            if (!hit.isEmpty()) {
+                return t < hold ? null : hit.get(0);
+            }
+        }
+        return null;
+    }
+
+    /** 上必殺だけで戻れる範囲の広さ。 */
+    private static double reach(int chr, FighterType.Arm arm) {
+        double area = 0;
+        for (double far = .4; far < 16; far += .8) {
+            for (double y = 3; y > -11; y -= .8) {
+                area += returns(chr, arm, far, y) ? .64 : 0;
+            }
+        }
+        return area;
+    }
+
+    private static boolean returns(int chr, FighterType.Arm arm, double far, double y) {
         for (double[] q : new double[][] {{1, 1}, {1, .6}, {.6, 1}, {.4, 1}, {0, 1}, {1, .3}, {1, 0}}) {
             for (boolean stop : new boolean[] {false, true}) {
                 Duel duel = new Duel(chr, 0);
                 duel.free = true;
                 duel.f[1].x = 5;
                 Fighter f = duel.f[0];
+                f.arm = arm;
                 f.x = f.px = -Stage.HALF - far;
                 f.y = f.py = y;
                 f.ground = null;

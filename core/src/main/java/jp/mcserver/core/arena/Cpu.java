@@ -102,15 +102,15 @@ public final class Cpu {
     };
     /** 追憶の近衛。武器ごとに間合いが違う。 */
     static final Option[][] ARMS = {
-        armed(0, 2.7, 3, 3.3, 3.5, 3.3),
-        armed(0, 2.6, 2.8, 3.5, 3.6, 3.3),
-        armed(0, 2.9, 3.1, 3.5, 3.8, 3.5),
-        armed(0, 3.5, 3.5, 4.6, 4.4, 4.2),
-        armed(0, 2.7, 3.1, 2.9, 3.9, 3.3)
+        armed(0, 2.7, 3, 3.3, 3.5, .4, 2.7),
+        armed(0, 2.6, 2.8, 3.5, 3.6, .4, 2.7),
+        armed(0, 2.9, 3.1, 3.5, 3.8, 1.4, 4.6),
+        armed(0, 3.5, 3.5, 4.6, 4.4, 1.3, 5),
+        armed(0, 2.7, 3.1, 2.9, 3.9, 1.4, 4.6)
     };
 
     private static Option[] armed(
-            double near, double jab, double tilt, double smash, double combo, double rift) {
+            double near, double jab, double tilt, double smash, double combo, double from, double to) {
         return new Option[] {
             O("jab", near, jab, -.8, 1.2, 2),
             O("ftilt", .4, tilt, -.8, 1.4, 2.6),
@@ -121,7 +121,7 @@ public final class Cpu {
             O("dsmash", -2.5, 2.5, -.8, .7, 1),
             O("grab", 0, 1.5, -.5, .6, 2),
             O("sspecial", .5, combo, -.6, .9, 3),
-            O("nspecial", rift - .9, rift + .9, -.6, 1.2, .9),
+            O("nspecial", from, to, -.6, 1.2, 1.4), // 払い切りか、近づかれるまでの溜め
             O("dspecial", 6, 20, -6, 8, .5)
         };
     }

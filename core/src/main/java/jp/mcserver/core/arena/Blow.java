@@ -3,7 +3,7 @@ package jp.mcserver.core.arena;
 /** 1回の打撃。body は本体の攻撃（攻めた側も止まる）。 */
 public final class Blow {
     public double d, ang, bkb, kbg;
-    public boolean big, body;
+    public boolean big, body, link;
     /** 固める長さ（コマ）。0 ならふっとびの強さで決まる。 */
     public int hold;
 
@@ -29,6 +29,11 @@ public final class Blow {
 
     Blow hold(int v) {
         this.hold = v;
+        return this;
+    }
+
+    Blow link(boolean v) {
+        this.link = v;
         return this;
     }
 

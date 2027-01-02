@@ -67,6 +67,9 @@ class MoveSyntax {
                 case "hold":
                     h.hold = (int) num(p.getValue());
                     break;
+                case "link":
+                    h.link = true;
+                    break;
                 case "big":
                     h.big = true;
                     break;
@@ -190,6 +193,15 @@ class MoveSyntax {
                 case "swap":
                     m.swap = (int) num(v);
                     break;
+                case "keep":
+                    m.keep = true;
+                    break;
+                case "gain":
+                    m.gain = num(v);
+                    break;
+                case "push":
+                    m.push = num(v);
+                    break;
                 case "soft":
                     m.soft = num(v);
                     break;
@@ -256,7 +268,7 @@ class MoveSyntax {
                     break;
                 case "rush":
                     m.rush = num(v);
-                    break; // aim: 飛び出すコマ, 曲げられる終わり, 飛び終わり, 速さ, 1コマに曲がる角度
+                    break; // aim: 飛び出すコマ, 曲げられる終わり, 飛び終わり, 速さ, 1コマに曲がる角度, 真上からの角度の上限（省くと80）
                 case "blink":
                     m.blinkA = Integer.parseInt(a[0]);
                     m.blinkB = Integer.parseInt(a[1]);

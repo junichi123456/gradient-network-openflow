@@ -56,6 +56,10 @@ public final class Fighter {
             leapAir,
             glided;
     public double glideX, glideY;
+    /** つなぎの一撃を、いまの連続の中でもう当てたか。 */
+    boolean linked;
+    /** 床へ叩きつけた相手。跳ね返って、その頭上へ来る。 */
+    Fighter slam;
     public int glideT;
     public Move move;
     public Input inp = new Input(), old = new Input();
@@ -673,8 +677,15 @@ public final class Fighter {
                                                 : throwDir == 'u'
                                                         ? new Blow().d(7).ang(88).bkb(66).kbg(62)
                                                         : new Blow().d(6).ang(72).bkb(62).kbg(34);
+                        boolean slams = slams();
+                        if (slams) th = new Blow().d(6).ang(-102).bkb(92).kbg(0);
                         v.enter(State.HIT);
                         game.hurt(this, v, th, new Pt(v.x, v.y + 1.2), face, 1, true);
+                        if (slams) {
+                            v.slam = this;
+                            if (ground != null) // 崖際でも、必ず床へ叩きつける
+                                v.x = Calc.clamp(v.x, ground.x - ground.w, ground.x + ground.w);
+                        }
                         if (throwDir == 'b') face *= -1;
                         victim = null;
                     }
@@ -712,11 +723,14 @@ public final class Fighter {
         boolean ch = m.chargeMax > 0;
         if (ch
                 && sf == m.chargeF + 1
-                && charge < m.chargeMax
+                && (charge < m.chargeMax || m.keep)
                 && (m.special ? i.k[Input.SPECIAL] : (i.k[Input.SMASH] || i.k[Input.ATTACK]))) {
             sf = m.chargeF;
-            charge++;
-            if (charge % 8 == 1) emit("charge");
+            if (charge < m.chargeMax) {
+                charge++;
+                if (charge % 8 == 1) emit("charge");
+                if (m.keep && charge == m.chargeMax) emit("full");
+            }
         }
         int s = sf;
         if (m.inv != null && s >= m.inv[0] && s <= m.inv[1]) inv = Math.max(inv, 2);
@@ -893,7 +907,8 @@ public final class Fighter {
         }
         if (s <= q[1] && Calc.hypot(i.x, i.y) > .35 && (i.y > 0 || Math.abs(i.x) > .3)) {
             double t = Math.atan2(i.x, Math.max(i.y, 0)) / Calc.DEG, d = s == q[0] ? 180 : q[4];
-            aimA += Calc.clamp(Calc.clamp(t, -80, 80) - aimA, -d, d);
+            double most = q.length > 5 ? q[5] : 80;
+            aimA += Calc.clamp(Calc.clamp(t, -most, most) - aimA, -d, d);
         }
         double sn = Math.sin(aimA * Calc.DEG), cs = Math.cos(aimA * Calc.DEG);
         if (Math.abs(sn) > .3) face = Calc.sgn(sn);
@@ -1056,6 +1071,10 @@ public final class Fighter {
         }
         x += vx + kx;
         y += vy + ky;
+        if (slam != null && S == State.HIT && y <= slam.y) {
+            rebound();
+            return;
+        }
         double H = Stage.HALF, tvy = vy + ky;
         if (ground != null) {
             var p = ground;
@@ -1123,6 +1142,27 @@ public final class Fighter {
                 && (tvy < .12 || up)) {
             hang(e);
         }
+    }
+
+    /** 双直剣の下投げか。 */
+    private boolean slams() {
+        return throwDir == 'd' && chr == FighterType.ATTENDANT && arm == FighterType.Arm.TWIN;
+    }
+
+    /** 叩きつけられて跳ね返る高さと、跳ねてから動けるようになるまでのコマ数。 */
+    private static final double REBOUND = 2.1;
+    private static final int REBOUND_STUN = 18;
+
+    /** 床で跳ね返り、投げた側の真上へ来る。ダメージや入力では変わらない。 */
+    private void rebound() {
+        y = slam.y;
+        kx = ky = 0;
+        vy = Math.sqrt(2 * c.grav * REBOUND);
+        vx = (slam.x - x) / (vy / c.grav);
+        stun = REBOUND_STUN;
+        ground = null;
+        slam = null;
+        emit("bounce");
     }
 
     void hang(int e) {
@@ -1285,6 +1325,9 @@ public final class Fighter {
             } else if (d == 'u') {
                 hx = .95 - t * .6;
                 hy = .15 + t * 1.2;
+            } else if (slams()) { // 高く持ち上げてから叩きつける
+                hx = 1.15 - t * .3;
+                hy = .15 + Math.sin(t * Math.PI / 2) * 1.7;
             } else if (d == 'd') hy = .15 + Math.sin(t * Math.PI) * 1.3;
             else hx = .95 - Math.sin(t * Math.PI) * .4;
         }
@@ -1347,6 +1390,8 @@ public final class Fighter {
         floatT = c.hover;
         arm = FighterType.Arm.TWIN;
         sideUsed = dodgeUsed = glided = false;
+        linked = false;
+        slam = null;
         ledgeN = 0;
         pend = null;
         stun = 0;

@@ -26,6 +26,10 @@ public final class Move {
     public boolean last;
     /** 武器を持ち替えるコマ。0 なら持ち替えない。 */
     public int swap;
+    /** 最大まで溜めたあとも、押しているあいだ待てるか。 */
+    public boolean keep;
+    /** 最大まで溜めたときに増えるダメージの割合と、ふっとびの割合。 */
+    public double gain = .4, push;
     /** 空中で落ちる速さの上限。0 なら抑えない。 */
     public double soft;
 

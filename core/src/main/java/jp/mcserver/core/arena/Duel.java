@@ -504,6 +504,12 @@ public final class Duel {
             v.stun = h.hold;
             v.tumble = false;
         }
+        if (a.combo == 1) a.linked = false;
+        if (h.link) { // つなぎの一撃だけを繰り返して、抜けられなくなるのを防ぐ
+            if (a.linked) v.stun = Math.min(v.stun, 8);
+            a.linked = true;
+        }
+        v.slam = null;
         v.hitlag = lag;
         if (h.body) a.hitlag = lag;
         v.flip = 0;
@@ -543,7 +549,8 @@ public final class Duel {
         double[] sp0 = v.span(a.x, a.face);
         double lo = sp0[0], hi = sp0[1];
         Pt V0 = new Pt(v.x, v.y + .4), V1 = new Pt(v.x, v.y + top);
-        double chg = m.chargeMax > 0 ? 1 + .4 * a.charge / m.chargeMax : 1;
+        double chg = m.chargeMax > 0 ? 1 + m.gain * a.charge / m.chargeMax : 1;
+        double push = m.push > 0 ? 1 + m.push * a.charge / m.chargeMax : 1;
         for (var h : m.hits) {
             if (a.sf < h.a
                     || a.sf > h.b
@@ -616,10 +623,11 @@ public final class Duel {
                     new Blow()
                             .d(h.ctr ? (a.ctr != 0 ? a.ctr : 10) : h.d)
                             .ang(h.ang)
-                            .bkb(h.bkb)
-                            .kbg(h.kbg)
+                            .bkb(h.bkb * push)
+                            .kbg(h.kbg * push)
                             .big(h.big)
                             .hold(h.hold)
+                            .link(h.link)
                             .body(true),
                     pt,
                     dir,

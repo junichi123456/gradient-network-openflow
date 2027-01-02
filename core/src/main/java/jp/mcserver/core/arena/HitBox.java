@@ -6,6 +6,8 @@ public final class HitBox {
     public int a, b, g;
     public double d, ang, bkb, kbg, s = .15, e = 1, r = .17, tip, x, y, x0, x1, y0, y1;
     public boolean big, both, ctr, pull, gnd, sky;
+    /** ほかの攻撃へつなぐ一撃。同じ連続の中で2度目に当てても、もうつながらない。 */
+    public boolean link;
     /** 当たる武器。0 右手・1 左手・2 両方。 */
     public int hand;
     /** 当てた相手を、決まったコマ数だけ固める（連撃のつなぎ）。0 ならふっとびの強さで決まる。 */

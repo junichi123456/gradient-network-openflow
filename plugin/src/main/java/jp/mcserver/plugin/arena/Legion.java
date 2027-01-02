@@ -99,6 +99,7 @@ final class Legion {
     private final List<Circle> circles = new ArrayList<>();
     private final int[] frame = {-1, -1};
     private final int[] gait = {-1, -1};
+    private final int[] shining = new int[2];
     private final boolean[] dropping = new boolean[2];
 
     Legion(Location origin, Duel duel, Sparks sparks, Stagehand hand) {
@@ -298,10 +299,21 @@ final class Legion {
                 hand.sound("block0", e.x);
                 sparks.flash(e.x, e.y, WHITE, 1.1, 10);
             }
-            case "spawn" -> {
-                hand.sound("circle", e.x);
-                HitBox cut = f.move.hits[0];
-                sparks.gather(f.x + f.face * cut.x, f.y + cut.y, hue(f), 1.3, Math.max(4, cut.a - f.sf));
+            case "charge" -> {
+                hand.sound("charge", f.x);
+                if (f.move != null) {
+                    Pt tip = Poses.tip(f);
+                    sparks.gather(tip.x, tip.y, hue(f), .6 + f.charge * .012, 8);
+                }
+            }
+            case "full" -> {
+                hand.sound("circle", f.x);
+                shine(f, 1.5);
+            }
+            case "bounce" -> {
+                sparks.ring(f.x, f.y + .3, hue(f), 1.5, 14);
+                hand.shake(.2);
+                return false;
             }
             default -> {
                 return false;
@@ -310,22 +322,29 @@ final class Legion {
         return true;
     }
 
+    /** 溜まりきった武器の輝き。 */
+    private void shine(Fighter f, double size) {
+        Pt tip = Poses.tip(f);
+        sparks.flash(tip.x, tip.y, WHITE, size * .7, 10);
+        sparks.ring(tip.x, tip.y, hue(f), size, 14);
+    }
+
     private void attendantMove(Fighter f) {
+        if (f.move.keep && f.sf == f.move.chargeF && f.charge >= f.move.chargeMax && ++shining[f.idx] % 24 == 0) {
+            shine(f, .9);
+        }
         HitBox[] hits = f.move.hits;
         for (int n = 0; n < hits.length; n++) {
             boolean fresh = n == 0 || hits[n].a != hits[n - 1].a;
-            if (fresh && f.sf == Math.max(1, hits[n].a - 2)) {
+            int ahead = f.move.chargeMax > 0 && hits[n].a - 2 <= f.move.chargeF ? 1 : 2; // 溜めで止まるコマは避ける
+            if (fresh && f.sf == Math.max(1, hits[n].a - ahead)) {
                 hand.sound(f.move.id.endsWith("smash") || f.move.last || !f.arm.paired ? "swing1" : "swing0", f.x);
             }
         }
-        if (f.move.id.equals("nspecial") && f.sf == hits[0].a) { // 空間の裂け目
-            double x = f.x + f.face * hits[0].x;
-            double y = f.y + hits[0].y;
-            hand.sound("blink", x);
-            sparks.beam(x - 1.1, y + 1, -.74, .5, 3, hue(f), 16);
-            sparks.beam(x - 1.1, y - 1, .74, .5, 3, WHITE, 13);
-            sparks.ring(x, y, hue(f), 1.7, 16);
-            sparks.flash(x, y, WHITE, 1.2, 10);
+        if (f.move.id.equals("uspecial") && f.move.aim != null && f.sf == (int) f.move.aim[0]) { // 振り上げて跳ぶ
+            hand.sound("jump", f.x);
+            hand.dust(f.x, f.y, 10);
+            sparks.ring(f.x + f.face * .6, f.y + 1.1, hue(f), 1.6, 14);
         }
         if (f.move.last && hits.length > 0 && f.sf == hits[hits.length - 1].a) {
             sparks.ring(f.x + f.face * 1.3, f.y + 1.2, hue(f), 1.9, 16);
