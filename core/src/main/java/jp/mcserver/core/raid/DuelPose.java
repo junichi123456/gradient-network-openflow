@@ -28,12 +28,13 @@ final class DuelPose {
         /** 双曲刀。腰を落とし、左を前・右を引いて構える。 */
         SABER(1.50, "hx 0 hy 0.91 lean 17 tw 40 hd -9 gx -0.06 gy 0.98 gz 0.66 wa -34 wz 30 "
                 + "lx 0.50 ly 0.91 lz -0.68 wb -14 wy 8 rx -0.42 kx 0.42", 0.16),
-        /** 戦斧。柄を斜めに渡し、刃を右後ろへ寝かせる。 */
-        AXE(1.60, "hx 0 hy 0.95 lean 13 tw 50 hd -8 gx 0.12 gy 0.92 gz 0.42 wa 118 wz 34 two 1 rx -0.38 kx 0.38", 0.46),
-        /** 大槌。頭を右肩へ担ぐ。 */
-        MAUL(1.60, "hx -0.02 hy 0.95 lean 12 tw 44 hd -8 gx 0.16 gy 1.24 gz 0.34 wa 136 wz 16 two 1 rx -0.38 kx 0.36", 0.48),
-        /** 大剣。両手で腰の横へ引き、切っ先を前へ向ける。 */
-        GREAT(1.95, "hx 0 hy 0.94 lean 12 tw 48 hd -8 gx 0.10 gy 0.98 gz 0.44 wa 14 wz 8 two 1 rx -0.42 kx 0.42", 0.26);
+        /** 戦斧。右手だけで提げ、刃を右後ろの床すれすれに引く。空いた左手を前へ出す。 */
+        AXE(1.60, "hx 0 hy 0.90 lean 20 tw 58 hd -12 gx -0.16 gy 0.86 gz 0.66 wa -14 wz 128 "
+                + "lx 0.56 ly 1.06 lz -0.34 two 0 rx -0.46 kx 0.44", 0.46),
+        /** 大槌。頭を右肩へ担ぎ、足をそろえ気味に、重さを受けて立つ。 */
+        MAUL(1.60, "hx -0.02 hy 0.99 lean 4 tw 24 hd -6 gx 0.18 gy 1.26 gz 0.30 wa 132 wz 12 two 1 rx -0.22 kx 0.24", 0.48),
+        /** 大剣。柄を右の頬の横へ引き上げ、切っ先を相手の目へ据える。 */
+        GREAT(1.95, "hx -0.04 hy 0.94 lean 2 tw 66 hd -4 gx -0.10 gy 1.56 gz 0.40 wa 2 wz 0 two 1 rx -0.50 kx 0.44", 0.26);
 
         /** 握りから切っ先までの長さ（原作の体格での値）。 */
         final double length;
@@ -121,8 +122,8 @@ final class DuelPose {
                     .with(Field.GX, -0.24 - s * 0.10).with(Field.GY, 0.94 + k * 0.03).with(Field.WA, 202 + k * 2)
                     .with(Field.LX, -0.24 + s * 0.10).with(Field.LY, 0.94 - k * 0.03).with(Field.WB, 202 - k * 2);
         }
-        DuelPose held = stalking(pose, s, k).with("two 1 lean 15");
-        for (Field field : new Field[] {Field.GX, Field.GY, Field.GZ, Field.WA, Field.WZ}) {
+        DuelPose held = stalking(pose, s, k).with(Field.TWO, style.base.get(Field.TWO));
+        for (Field field : new Field[] {Field.GX, Field.GY, Field.GZ, Field.WA, Field.WZ, Field.LX, Field.LY, Field.LZ}) {
             held = held.with(field, style.base.get(field));
         }
         return held.with(Field.TW, style.base.get(Field.TW) + s * 8)
