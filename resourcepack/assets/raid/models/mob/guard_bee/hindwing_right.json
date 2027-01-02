@@ -1,0 +1,7 @@
+{
+  "__comment": "番蜂（minecraft_server_spec.md §1.5）/ 自動生成（core の GuardBeePack）",
+  "textures": { "skin": "raid:item/mob/guard_bee", "particle": "#skin" },
+  "elements": [
+    { "from": [-5.5, 5.5, 8], "to": [8.5, 10.5, 8], "rotation": { "origin": [1.5, 8, 8], "x": 0, "y": 0, "z": 0 }, "faces": { "south": { "uv": [13.3125, 5.6875, 15.0625, 6.3125], "texture": "#skin", "tintindex": 0 }, "north": { "uv": [0.0625, 6.4375, 1.8125, 7.0625], "texture": "#skin", "tintindex": 0 } } }
+  ]
+}

@@ -1,0 +1,2 @@
+{ "model": { "type": "minecraft:composite", "models": [{ "type": "minecraft:model", "model": "minecraft:item/leather_chestplate", "tints": [{ "type": "minecraft:constant", "value": 10511680 }] },
+  { "type": "minecraft:model", "model": "raid:attire/weaver/mark", "tints": [{ "type": "minecraft:dye", "default": 16383998 }] }] } }

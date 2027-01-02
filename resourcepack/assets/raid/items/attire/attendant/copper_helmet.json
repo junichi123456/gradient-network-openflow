@@ -1,0 +1,4 @@
+{ "model": { "type": "minecraft:select", "property": "minecraft:display_context", "cases": [
+  { "when": "head", "model": { "type": "minecraft:model", "model": "raid:attire/attendant/helm", "tints": [{ "type": "minecraft:dye", "default": 16383998 }, { "type": "minecraft:custom_model_data", "index": 0, "default": 16777215 }] } }],
+  "fallback": { "type": "minecraft:composite", "models": [{ "type": "minecraft:model", "model": "minecraft:item/copper_helmet" },
+  { "type": "minecraft:model", "model": "raid:attire/attendant/mark", "tints": [{ "type": "minecraft:dye", "default": 16383998 }] }] } } }

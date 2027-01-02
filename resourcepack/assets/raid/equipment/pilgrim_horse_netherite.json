@@ -1,0 +1,3 @@
+{ "layers": {
+  "horse_body": [{ "texture": "raid:pilgrim_horse_netherite" }, { "texture": "raid:pilgrim_horse_dye", "dyeable": { "color_when_undyed": -393218 } }]
+} }

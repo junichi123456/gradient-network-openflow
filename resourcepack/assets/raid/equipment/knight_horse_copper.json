@@ -1,0 +1,3 @@
+{ "layers": {
+  "horse_body": [{ "texture": "raid:knight_horse_copper" }, { "texture": "raid:knight_horse_dye", "dyeable": { "color_when_undyed": -393218 } }]
+} }

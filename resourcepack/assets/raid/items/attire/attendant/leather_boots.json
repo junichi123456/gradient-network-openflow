@@ -1,0 +1,2 @@
+{ "model": { "type": "minecraft:composite", "models": [{ "type": "minecraft:model", "model": "minecraft:item/leather_boots", "tints": [{ "type": "minecraft:constant", "value": 10511680 }] },
+  { "type": "minecraft:model", "model": "raid:attire/attendant/mark", "tints": [{ "type": "minecraft:dye", "default": 16383998 }] }] } }

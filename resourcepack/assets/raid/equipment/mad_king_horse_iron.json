@@ -1,0 +1,3 @@
+{ "layers": {
+  "horse_body": [{ "texture": "raid:mad_king_horse_iron" }, { "texture": "raid:mad_king_horse_dye", "dyeable": { "color_when_undyed": -393218 } }]
+} }

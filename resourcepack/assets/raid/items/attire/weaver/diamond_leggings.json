@@ -1,0 +1,2 @@
+{ "model": { "type": "minecraft:composite", "models": [{ "type": "minecraft:model", "model": "minecraft:item/diamond_leggings" },
+  { "type": "minecraft:model", "model": "raid:attire/weaver/mark", "tints": [{ "type": "minecraft:dye", "default": 16383998 }] }] } }

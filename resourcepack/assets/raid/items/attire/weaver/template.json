@@ -1,0 +1,2 @@
+{ "model": { "type": "minecraft:composite", "models": [{ "type": "minecraft:model", "model": "raid:attire/template" },
+  { "type": "minecraft:model", "model": "raid:attire/weaver/mark", "tints": [{ "type": "minecraft:constant", "value": 16765530 }] }] } }

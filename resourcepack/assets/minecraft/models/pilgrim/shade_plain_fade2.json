@@ -1,0 +1,5 @@
+{
+  "__comment": "葬列の亡者 / ID 5141 / 自動生成（core の ModelPack）",
+  "parent": "pilgrim/shade_plain",
+  "textures": { "skin": "item/pilgrim/shades_fade2" }
+}
