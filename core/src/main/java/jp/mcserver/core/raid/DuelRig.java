@@ -45,18 +45,28 @@ final class DuelRig {
      * @param wind   前から受ける風。走る速さに応じて外套が流れる
      * @param air    脚を地面から離して畳む割合
      * @param rear   馬の体が後脚で立ち上がる割合
+     * @param line   二足の足を、体の真ん中の線へ寄せて運ぶ割合
      */
     record Footing(double stride, double phase, double bank, double wind, double air,
-                   double rear) {
+                   double rear, double line) {
 
         static final Footing PLANTED = new Footing(0, 0, 0, 0.004, 0, 0);
+
+        Footing(double stride, double phase, double bank, double wind, double air, double rear) {
+            this(stride, phase, bank, wind, air, rear, 0);
+        }
 
         static Footing run(double stride, double phase) {
             return new Footing(stride, phase, 0, 0.004 + 0.022 * stride, 0, 0);
         }
 
+        /** 歩き。足を1本の線の上へ運び、膝をまっすぐ前へ出す（がに股にしない）。 */
+        static Footing walk(double phase) {
+            return new Footing(1, phase, 0, 0.026, 0, 0, 1);
+        }
+
         Footing banked(double degrees) {
-            return new Footing(stride, phase, degrees, wind, air, rear);
+            return new Footing(stride, phase, degrees, wind, air, rear, line);
         }
 
         static Footing airborne(double air) {
@@ -70,6 +80,9 @@ final class DuelRig {
 
     /** 立ち上がりきったときの、馬の体の傾き（度）。 */
     private static final double REAR_DEGREES = 30;
+
+    /** 歩くときの足の左右の開き。腰の幅に対する割合。 */
+    private static final double LINE_WIDTH = 0.65;
 
     /** 切っ先を地面へ潜らせない高さ。 */
     private static final double TIP_CLEARANCE = 0.06;
@@ -419,8 +432,9 @@ final class DuelRig {
             lift += footing.air() * leg * 0.25;
             // 近衛は、腰を落とすほど足を横へも開いて踏ん張る
             double wide = style.braced() ? 0.08 + Math.max(0, 1.02 - hy()) * 1.05 * (1 - footing.stride()) : 0;
-            Vec3 target = new Vec3(joint.x() + side * (0.05 + wide), lift, forward);
-            leg(parts, facings, thigh, shin, hip, upright(target), leg / 2, new Vec3(side * 0.12, 0.25, 1), 0.34);
+            double across = lerp(joint.x() + side * (0.05 + wide), joint.x() * LINE_WIDTH, footing.line());
+            leg(parts, facings, thigh, shin, hip, upright(new Vec3(across, lift, forward)), leg / 2,
+                    new Vec3(side * lerp(0.12, 0, footing.line()), 0.25, 1), 0.34);
         }
 
         /** 後脚で立ち上がったぶんの動き。後脚の付け根から前へ {@code ahead} の点が動く量。 */

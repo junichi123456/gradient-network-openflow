@@ -82,6 +82,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
 
     /** 開催の進行（§12.1）。 */
     private final RaidHost host = new RaidHost(this);
+    private final RaidReturn homecoming = new RaidReturn(this);
 
     /** 鍛治型による防具の外装（§12.4）。 */
     private final AttireForge forge = new AttireForge(this);
@@ -137,6 +138,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(new CushionSitRestriction(), this);
         // 開催の進行（§12.1）。登録・告知・開始・制限時間を回す
         getServer().getPluginManager().registerEvents(host, this);
+        getServer().getPluginManager().registerEvents(homecoming, this);
         // レイド専用次元の保護（設置・破壊・PvP の禁止）
         getServer().getPluginManager().registerEvents(RaidArena.guard(), this);
         // 狂王が置いた城壁と高台。前回の異常終了で残っていれば片付ける
@@ -183,6 +185,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
     public void onDisable() {
         // 開催中なら畳む。報酬は配らない（§12.5）
         host.stop();
+        homecoming.settle();
         // 遊んでいる人を元の場所へ返す。預かった持ち物もここで戻す
         fight.disable();
         // 表示エンティティを残さない（§12.6 の死活管理）
@@ -648,6 +651,11 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         }
     }
 
+    /** 討伐のあとの帰り道。 */
+    RaidReturn homecoming() {
+        return homecoming;
+    }
+
     /** 狂王が置くブロックの台帳。 */
     FieldBlocks fieldBlocks() {
         return fieldBlocks;
@@ -672,6 +680,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
             player.sendMessage("§7開催中のため、会場は初期化せずに出します");
             return;
         }
+        homecoming.cancel();
         ArenaField.Report report = prepareField(player.getWorld(), 0);
         player.sendMessage(report.clean() ? "§7会場は最初の姿のままです"
                 : "§7会場を初期化しました（" + report + "）");
@@ -821,9 +830,11 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                 if (boss.isDead()) {
                     boss.playDefeat();
                     grantDrops(boss);
+                    Location fallen = boss instanceof RaidBossBase base ? base.location() : attacker.getLocation();
                     boss.despawn();
                     active.remove(boss);
                     getServer().broadcastMessage("個体を討伐しました");
+                    homecoming.begin(fallen);
                 }
                 return;
             }

@@ -1,5 +1,7 @@
 package jp.mcserver.core.raid;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,6 +23,7 @@ public final class AttendantTests {
             weakPoint(check);
             shift(check);
             choreography(check);
+            footwork(check);
         } finally {
             AttendantDefinition.useAuthoredModels(false);
         }
@@ -112,6 +115,43 @@ public final class AttendantTests {
         String side = "tw 40.0 gx 0.3 gz 0.2 wz 15.0 spin ~-20.0";
         check.accept("近衛: 左右を2回入れ替えると元に戻る",
                 sorted(DuelPhrase.mirrored(DuelPhrase.mirrored(side))).equals(sorted(side)));
+    }
+
+    /** 歩きの足運びと、技のあいだのにじり寄り。 */
+    private static void footwork(BiConsumer<String, Boolean> check) {
+        List<RaidSpecies.Phase> walkers = new ArrayList<>(List.of(KnightDefinition.knightPhaseOne(),
+                HollowGuardDefinition.boss().phases().get(0)));
+        for (MemoryScene scene : MemoryScene.values()) {
+            walkers.add(AttendantDefinition.stage(3, scene));
+        }
+        for (RaidSpecies.Phase phase : walkers) {
+            Rig rig = phase.rig().orElseThrow();
+            Animation walk = phase.behavior().walkAnimation().orElseThrow();
+            double widest = -1;
+            for (int tick = 0; tick < walk.durationTicks(); tick++) {
+                Map<String, Transform> pose = new HashMap<>();
+                for (String part : walk.animatedParts()) {
+                    pose.put(part, walk.sample(part, tick));
+                }
+                var world = DuelPortTests.worlds(rig, pose);
+                for (String side : List.of("右", "左")) {
+                    double out = side.equals("右") ? -1 : 1;
+                    widest = Math.max(widest, out * (world.get(side + "すね").position().x()
+                            - rig.part(side + "足").base().translation().x()));
+                }
+            }
+            check.accept("歩き: " + phase.name() + "の膝は、腰の幅より外へ開かない（がに股にしない。最大"
+                    + String.format("%+.2f", widest) + "）", widest < 0.03);
+        }
+        MotionSpec swing = AttendantDefinition.stage(1, MemoryScene.PALACE).motion("大交差");
+        int last = swing.damageWindows().get(swing.damageWindows().size() - 1).toTick();
+        check.accept("にじり寄り: 構えから振り終わりまで進み、隙では止まる",
+                Pursuit.blocks(swing, 0) > 0 && Pursuit.blocks(swing, last) > 0 && Pursuit.blocks(swing, last + 1) == 0);
+        check.accept("にじり寄り: 走る技・跳ぶ技・武器を振らない技では足さない",
+                Pursuit.blocks(KnightDefinition.knightPhaseOne().motion("突進切り上げ"), 5) == 0
+                        && Pursuit.blocks(KnightDefinition.knightPhaseOne().motion("大ジャンプ衝撃波"), 5) == 0
+                        && Pursuit.blocks(WeaverDefinition.boss().phases().get(0).motions().get(0), 5) == 0);
+        check.accept("にじり寄り: 人の歩き（毎秒4.3ブロック）の4分の1より遅い", Pursuit.BLOCKS_PER_TICK * 20 <= 4.317 / 4);
     }
 
     private static Set<String> sorted(String changes) {

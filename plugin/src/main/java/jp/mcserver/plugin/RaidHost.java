@@ -31,7 +31,8 @@ import org.bukkit.scheduler.BukkitTask;
  *
  * <p><b>会場はレイド専用次元である</b>（{@link RaidArena}）。枠が始まると参加者を
  * 中心から半径13以内へ強制的に送り、<b>20秒後に個体が高さ3から落ちてくる</b>。
- * 個体は常に北向きで出る。終了時は落下物を片付け、参加者を元の位置へ戻す。
+ * 個体は常に北向きで出る。終了時は落下物を片付け、
+ * 会場に居る参加者を元の位置へ戻す。討伐したときは {@link RaidReturn#SECONDS} 秒待つ。
  *
  * <p><b>単身討伐許可証</b>は開催枠の外側の経路である（§12.4）。開催日でなくても挑めるが
  * ソロ限定であり、同日枠の消費も、報酬1日1回の制限もしない（既に許可証という物理的な
@@ -71,6 +72,8 @@ final class RaidHost implements Listener {
     /** 単身討伐の相手。許可証を落とした個体である。開催枠では null（週替わりに従う） */
     private String soloSpecies;
     private BukkitTask watcher;
+    /** 討伐を告げたか。帰すまでのあいだ、毎秒告げないためである */
+    private boolean told;
     /** 個体を出すまでの残り（tick）。0 未満なら出す予定は無い */
     private int spawnCountdown = -1;
     private final java.util.Random random = new java.util.Random();
@@ -88,8 +91,8 @@ final class RaidHost implements Listener {
         if (watcher != null) {
             watcher.cancel();
         }
-        if (session != null && session.running()) {
-            // サーバーが止まる。報酬は配らない
+        if (session != null) {
+            // サーバーが止まる。討伐していなければ報酬は配らない
             session.abandon();
             finish();
         }
@@ -110,7 +113,14 @@ final class RaidHost implements Listener {
                 }
                 return;
             }
-            if (session.advance(System.currentTimeMillis()) != RaidSession.Outcome.RUNNING) {
+            RaidSession.Outcome outcome = session.advance(System.currentTimeMillis());
+            if (outcome == RaidSession.Outcome.DEFEATED && !told) {
+                told = true;
+                plugin.getServer().broadcastMessage("§6[レイド] §f"
+                        + (session.slot() == 0 ? "単身討伐" : "第" + session.slot() + "枠") + " — 討伐しました");
+            }
+            // 討伐したあとは、帰す時刻まで会場を開けておく（落ちた品を拾える）
+            if (outcome != RaidSession.Outcome.RUNNING && !plugin.homecoming().pending()) {
                 finish();
             }
             return;
@@ -169,6 +179,7 @@ final class RaidHost implements Listener {
             return;
         }
         entry.start(day, slot);
+        plugin.homecoming().settle();
         // 降ろす前に床を整える。穴や前の個体の残りの上へ降ろさないためである
         plugin.prepareField(world, 0);
         session = new RaidSession(day, slot, RaidArena.center(world),
@@ -267,13 +278,12 @@ final class RaidHost implements Listener {
         RaidSession ended = session;
         session = null;
         soloSpecies = null;
+        told = false;
         if (ended == null) {
             return;
         }
         RaidBoss boss = ended.boss();
         switch (ended.outcome()) {
-            case DEFEATED -> plugin.getServer().broadcastMessage(
-                    "§6[レイド] §f第" + ended.slot() + "枠 — 討伐しました");
             case TIMEOUT -> plugin.getServer().broadcastMessage(
                     "§c[レイド] §f第" + ended.slot() + "枠 — 時間切れ。報酬はありません");
             case WIPED -> plugin.getServer().broadcastMessage(
@@ -294,9 +304,8 @@ final class RaidHost implements Listener {
         }
         for (UUID id : ended.everyone()) {
             Player player = plugin.getServer().getPlayer(id);
-            Location back = ended.cameFrom(id);
-            if (player != null && back != null) {
-                AttireWearer.move(player, back);
+            if (player != null && RaidArena.isArena(player.getLocation())) {
+                plugin.homecoming().send(player);
             }
         }
     }
@@ -474,6 +483,7 @@ final class RaidHost implements Listener {
             player.sendMessage("§c会場（ワールド " + RaidArena.WORLD + "）が読み込めません");
             return;
         }
+        plugin.homecoming().settle();
         soloSpecies = RaidLoot.speciesOf(permit, plugin);
         permit.setAmount(permit.getAmount() - 1);
         plugin.prepareField(world, 0);

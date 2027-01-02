@@ -121,7 +121,7 @@ final class DuelPose {
                     .with(Field.GX, -0.24 - s * 0.10).with(Field.GY, 0.94 + k * 0.03).with(Field.WA, 202 + k * 2)
                     .with(Field.LX, -0.24 + s * 0.10).with(Field.LY, 0.94 - k * 0.03).with(Field.WB, 202 - k * 2);
         }
-        DuelPose held = stalking(pose, s, k).with("two 1 lean 24");
+        DuelPose held = stalking(pose, s, k).with("two 1 lean 15");
         for (Field field : new Field[] {Field.GX, Field.GY, Field.GZ, Field.WA, Field.WZ}) {
             held = held.with(field, style.base.get(field));
         }
@@ -130,11 +130,10 @@ final class DuelPose {
                 .with(Field.WA, style.base.get(Field.WA) + k * 2);
     }
 
-    /** 獲物を追う獣の走り。腰を落としたまま、着地のたびに重みで沈み、顔だけは相手から動かさない。 */
+    /** 背筋を伸ばし、長い歩幅で間を詰める足取り。足が開ききるときにだけ沈み、顔は相手から動かさない。 */
     private static DuelPose stalking(DuelPose pose, double s, double k) {
-        return pose.with("lean 32 hd -14").with(Field.HY, 0.84 + Math.abs(s) * 0.04 + Math.abs(k) * 0.05)
-                .with(Field.RX, s * 0.74).with(Field.KX, -s * 0.74).with(Field.TW, 14 + s * 20)
-                .with(Field.ROLL, k * 3);
+        return pose.with("lean 15 hd -5").with(Field.HY, 1.02 - s * s * 0.12)
+                .with(Field.RX, s * 0.62).with(Field.KX, -s * 0.62).with(Field.TW, s * 14);
     }
 
     /**

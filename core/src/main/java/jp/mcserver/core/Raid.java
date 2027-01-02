@@ -48,6 +48,9 @@ public final class Raid {
     /** 1日の開催枠数。 */
     public static final int SLOTS_PER_DAY = 6;
 
+    /** 参加者1人につき足す体力（§12.3）。倍率を掛けたあとに、全種へ一律に足す。 */
+    public static final int HEALTH_PER_PARTICIPANT = 50;
+
     /** 制限時間（分）。 */
     public static final int TIME_LIMIT_MINUTES = 40;
 

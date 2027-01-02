@@ -2,8 +2,10 @@ package jp.mcserver.plugin;
 
 import java.util.List;
 import jp.mcserver.core.raid.AttendantDefinition;
+import jp.mcserver.core.raid.Facing;
 import jp.mcserver.core.raid.MemoryScene;
 import jp.mcserver.core.raid.MotionSpec;
+import jp.mcserver.core.raid.Pursuit;
 import jp.mcserver.core.raid.RaidSpecies;
 import org.bukkit.Color;
 import org.bukkit.Location;
@@ -194,16 +196,20 @@ final class AttendantBoss extends RaidBossBase {
         }
     }
 
+    /** 連撃の振りと振りのあいだは大きく詰め寄り、ほかはにじり寄る。 */
+    @Override
+    protected double creepBlocks(MotionSpec running, int tick) {
+        return AttendantDefinition.closing(running, tick) ? AttendantDefinition.CHASE_BLOCKS_PER_TICK
+                : super.creepBlocks(running, tick);
+    }
+
     @Override
     protected void onMotionTick(MotionSpec running, int tick) {
         if (playersInRange(origin(), AttendantDefinition.FACED_RANGE).size() > 0) {
             faced++;
         }
-        if (AttendantDefinition.closing(running, tick)) {
-            advance(AttendantDefinition.CHASE_BLOCKS_PER_TICK);
-            if (tick % 7 == 0) {
-                playStepEffect();
-            }
+        if (AttendantDefinition.closing(running, tick) && tick % 7 == 0) {
+            playStepEffect();
         }
         int drawn = -1;
         for (MotionSpec.DamageWindow window : running.damageWindows()) {
@@ -410,7 +416,14 @@ final class AttendantBoss extends RaidBossBase {
     @Override
     protected Double ownYaw() {
         MotionSpec motion = running();
-        return motion != null && AttendantDefinition.committed(motion, motionTick()) ? Double.valueOf(bodyYaw()) : null;
+        if (motion == null || !AttendantDefinition.committed(motion, motionTick())) {
+            return null;
+        }
+        // 走り抜ける技は走り出した向きのまま。ほかは、振っているあいだもわずかに追う
+        double limit = Pursuit.blocks(motion, motionTick()) > 0
+                ? Pursuit.TURN_DEGREES_PER_TICK * BossRig.UPDATE_INTERVAL : 0;
+        double off = Facing.normalize(yawToTarget() - bodyYaw());
+        return bodyYaw() + Math.clamp(off, -limit, limit);
     }
 
     /** 走り抜ける技を避けても、頭は開かない。開くのは連撃をしのいだときだけである。 */

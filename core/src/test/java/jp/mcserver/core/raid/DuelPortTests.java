@@ -419,7 +419,7 @@ public final class DuelPortTests {
         return sampled;
     }
 
-    private static Map<String, Skeleton.Mat4> worlds(Rig rig, Map<String, Transform> sampled) {
+    static Map<String, Skeleton.Mat4> worlds(Rig rig, Map<String, Transform> sampled) {
         Map<String, Skeleton.Mat4> worlds = new HashMap<>();
         for (String name : rig.partNames()) {
             Skeleton.Mat4 world = new Skeleton.Mat4();

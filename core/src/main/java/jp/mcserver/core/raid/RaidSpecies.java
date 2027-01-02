@@ -275,9 +275,10 @@ public final class RaidSpecies {
         return current;
     }
 
-    /** 参加人数を反映した体力（§12.3）。 */
+    /** 参加人数を反映した体力（§12.3）。基準体力に倍率を掛け、1人につき一定の量を足す。 */
     public long healthFor(int participants) {
-        return baseHealth * jp.mcserver.core.Raid.difficulty(participants).healthPercent() / 100;
+        return baseHealth * jp.mcserver.core.Raid.difficulty(participants).healthPercent() / 100
+                + (long) jp.mcserver.core.Raid.HEALTH_PER_PARTICIPANT * participants;
     }
 
     /**

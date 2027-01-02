@@ -2188,7 +2188,7 @@ public final class CoreTests {
                         && species.phaseAt(50).name().equals("第二形態")
                         && species.phaseAt(0).name().equals("第二形態"));
         check("参加人数で体力がスケールする",
-                species.healthFor(1) == 2_000 && species.healthFor(2) == 3_800);
+                species.healthFor(1) == 2_050 && species.healthFor(2) == 3_900);
         check("必要な更新間隔を個体から求められる",
                 species.requiredUpdateInterval(20) == 1
                         && species.requiredUpdateInterval(0) == 2);
@@ -2320,11 +2320,11 @@ public final class CoreTests {
         var second = boss.phaseAt(50);
 
         // 体力
-        check("参加1名で600、2名で1.9倍の1,140",
-                boss.healthFor(1) == 600 && boss.healthFor(2) == 1_140);
-        check("3名で2.8倍の1,680", boss.healthFor(3) == 1_680);
-        check("1人増えるごとに0.9倍ぶん増える",
-                boss.healthFor(10) == 600 * 91 / 10 && boss.healthFor(12) == 6_540);
+        check("参加1名で600＋50の650、2名で1.9倍＋100の1,240",
+                boss.healthFor(1) == 650 && boss.healthFor(2) == 1_240);
+        check("3名で2.8倍＋150の1,830", boss.healthFor(3) == 1_830);
+        check("1人増えるごとに0.9倍ぶんと50が増える",
+                boss.healthFor(10) == 600 * 91 / 10 + 500 && boss.healthFor(12) == 7_140);
 
         // 第一形態のモーション
         var chargeOne = first.motion("突進切り上げ");

@@ -1,9 +1,7 @@
 package jp.mcserver.plugin;
 
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import jp.mcserver.core.Raid;
@@ -39,8 +37,8 @@ final class RaidSession {
     private final int day;
     private final int slot;
     private final Location arena;
-    /** 参加者と、開始前に立っていた場所。終わったら戻す */
-    private final Map<UUID, Location> came = new LinkedHashMap<>();
+    /** 参加者。生死を問わない。帰る場所は {@link RaidReturn} が覚える */
+    private final Set<UUID> came = new LinkedHashSet<>();
     /** まだ戦っている者。死亡すると外れる（§12.5 復帰できない） */
     private final Set<UUID> alive = new LinkedHashSet<>();
     private final long deadlineMillis;
@@ -84,19 +82,19 @@ final class RaidSession {
     }
 
     /**
-     * 参加者を迎え入れる。立っていた場所を覚えておく。
+     * 参加者を迎え入れる。
      *
      * @param entry 降ろす点。1人ずつ引く（1点に重ねると押し出しで弾かれる）
      */
     void admit(Player player, Location entry) {
-        came.put(player.getUniqueId(), player.getLocation().clone());
+        came.add(player.getUniqueId());
         alive.add(player.getUniqueId());
         AttireWearer.move(player, entry);
     }
 
     /** 参加者（生死を問わない）。報酬の配布は生死を問わない（§12.5）。 */
     List<UUID> everyone() {
-        return List.copyOf(came.keySet());
+        return List.copyOf(came);
     }
 
     /** まだ戦っている人数。 */
@@ -111,11 +109,6 @@ final class RaidSession {
     /** 死亡を記録する。復帰はできない（§12.5）。 */
     void fell(UUID player) {
         alive.remove(player);
-    }
-
-    /** 開始前に立っていた場所。終了時に戻す。 */
-    Location cameFrom(UUID player) {
-        return came.get(player);
     }
 
     /** 残り時間（ミリ秒）。 */

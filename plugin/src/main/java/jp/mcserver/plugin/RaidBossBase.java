@@ -16,6 +16,7 @@ import jp.mcserver.core.raid.MotionSelector;
 import jp.mcserver.core.raid.MotionSpec;
 import jp.mcserver.core.raid.PartTracker;
 import jp.mcserver.core.raid.PoseTransition;
+import jp.mcserver.core.raid.Pursuit;
 import jp.mcserver.core.raid.RageMeter;
 import jp.mcserver.core.raid.RaidDrop;
 import jp.mcserver.core.raid.RaidSpecies;
@@ -536,6 +537,7 @@ abstract class RaidBossBase implements RaidBoss {
             }
         }
 
+        creep(creepBlocks(motion, tick));
         onMotionTick(motion, tick);
         motion.leap().ifPresent(leap -> runLeap(leap, tick));
         motion.charge().ifPresent(run -> runCharge(run, tick));
@@ -994,6 +996,19 @@ abstract class RaidBossBase implements RaidBoss {
     /** 足の下の面の高さを個体が決めるときに返す。null なら地形から求める。 */
     protected Double floorLevel() {
         return null;
+    }
+
+    /** 技のこのtickに、相手へにじり寄る量（ブロック）。 */
+    protected double creepBlocks(MotionSpec running, int tick) {
+        return Pursuit.blocks(running, tick);
+    }
+
+    /** 正面に居る相手へだけ、にじり寄る。 */
+    private void creep(double blocks) {
+        if (blocks > 0 && nearest() != null
+                && Math.abs(normalizeDegrees(yawToTarget() - bodyYaw)) <= Pursuit.FRONT_DEGREES) {
+            advance(blocks);
+        }
     }
 
     /** 最も近い相手へ詰め寄る。{@link Tuning#standoffBlocks()} より内へは入らない。 */
@@ -1585,7 +1600,7 @@ abstract class RaidBossBase implements RaidBoss {
      * 体の向き（度）。突進中は走っている方向を向く。待機中だけ、狙う位置を
      * {@link Tuning#idleTrackingDelayTicks()} だけ遅らせる（{@link TrackingDelay}）。
      */
-    private double yawToTarget() {
+    double yawToTarget() {
         if (chargeDirection != null) {
             return Math.toDegrees(Math.atan2(-chargeDirection.getX(), chargeDirection.getZ()));
         }

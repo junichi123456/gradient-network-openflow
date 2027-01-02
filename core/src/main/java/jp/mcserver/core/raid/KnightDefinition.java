@@ -761,7 +761,7 @@ public final class KnightDefinition {
         IntToDoubleFunction phase = tick -> 2 * Math.PI * tick / WALK_STRIDE_TICKS;
         return rig.bake("歩行", WALK_LOOP_TICKS, true,
                 tick -> DuelPose.gait(style, phase.applyAsDouble(tick)),
-                tick -> DuelRig.Footing.run(1, phase.applyAsDouble(tick)));
+                tick -> DuelRig.Footing.walk(phase.applyAsDouble(tick)));
     }
 
     // ------------------------------------------------------------ 段階
