@@ -3606,6 +3606,7 @@ public final class CoreTests {
         jp.mcserver.core.raid.AttendantTests.run(CoreTests::check);
         jp.mcserver.core.raid.AttireTests.run(CoreTests::check);
         jp.mcserver.core.produce.ProduceTests.run(CoreTests::check);
+        jp.mcserver.core.mob.GuardBeeTests.run(CoreTests::check);
         jp.mcserver.core.arena.ArenaTests.run(CoreTests::check);
         jp.mcserver.core.raid.ArenaPack.check(CoreTests::check);
         var guard = jp.mcserver.core.raid.HollowGuardDefinition.boss();

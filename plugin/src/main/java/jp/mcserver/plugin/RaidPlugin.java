@@ -121,6 +121,9 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
                     player -> RaidArena.isArena(player.getLocation())
                             ? "レイドの会場からは入れません" : null,
                     player -> pack.warnIfMissing(player));
+    /** 一般の敵対モブ（§1.5）。 */
+    private final jp.mcserver.plugin.mob.GuardBeeModule guardBees =
+            new jp.mcserver.plugin.mob.GuardBeeModule(this);
 
     @Override
     public void onEnable() {
@@ -177,6 +180,8 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         produce.enable();
         // 闘技場（§28）
         fight.enable();
+        // 一般の敵対モブ（§1.5）
+        guardBees.enable();
         // jar の日時を出す。差し替えたつもりで古い jar が動いている、という取り違えを防ぐ
         getLogger().info("レイド検証プラグインを有効化しました（jar " + jarStamp() + "）");
     }
@@ -188,6 +193,7 @@ public final class RaidPlugin extends JavaPlugin implements Listener {
         homecoming.settle();
         // 遊んでいる人を元の場所へ返す。預かった持ち物もここで戻す
         fight.disable();
+        guardBees.disable();
         // 表示エンティティを残さない（§12.6 の死活管理）
         despawnAll();
         fieldBlocks.restoreAll();

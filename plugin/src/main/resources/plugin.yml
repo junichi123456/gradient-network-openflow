@@ -3,7 +3,7 @@ name: RaidPlugin
 version: 1
 main: jp.mcserver.plugin.RaidPlugin
 api-version: '1.26'
-description: レイド個体の検証（§12）と村人の取引テーブル（§3.2）、地下鉄インフラ（rail_infra_spec.md）、世界協議（world_council_spec.md）、競馬専用ワールド（§27、試験実装）、作物買取所（§14.5）
+description: レイド個体の検証（§12）と村人の取引テーブル（§3.2）、地下鉄インフラ（rail_infra_spec.md）、世界協議（world_council_spec.md）、競馬専用ワールド（§27、試験実装）、作物買取所（§14.5）、一般の敵対モブ（§1.5）
 commands:
   raid:
     description: レイドの開催（登録・開始）と個体の検証
@@ -29,7 +29,14 @@ commands:
     description: 闘技場（§28）へ入る。中で実行するとメニューを開く
     usage: /arena | /arena leave
     permission: arena.use
+  mob:
+    description: 一般の敵対モブ（§1.5）の確認
+    usage: /mob | /mob spawn | /mob nest | /mob clear
+    permission: mob.admin
 permissions:
+  mob.admin:
+    description: 一般の敵対モブの確認用コマンド（/mob 以下すべて）
+    default: op
   arena.use:
     description: 闘技場へ入る（/arena）
     default: true
